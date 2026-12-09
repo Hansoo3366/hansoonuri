@@ -132,7 +132,12 @@
 				aria-pressed={!app.gl}
 				onclick={() => {
 					if (app.gl) textMode();
-					else location.assign(`${location.pathname}?3d`);
+					else {
+						// 같은 출처 안에서만 다시 연다(//로 시작하는 경로가 외부 주소로 해석되지 않게)
+						const path = '/' + location.pathname.replace(/^\/+/, '');
+						const href = new URL(`${path}?3d`, location.origin).href;
+						if (href.startsWith(`${location.origin}/`)) location.assign(href);
+					}
 				}}>{app.gl ? '3D 끄기' : '3D 켜기'}</button
 			>
 		{/if}
