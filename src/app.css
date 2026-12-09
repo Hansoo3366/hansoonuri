@@ -561,6 +561,99 @@ html.nogl .loader {
 	color: #000;
 }
 
+/* 사이버 공간: 화면 양옆 이전/다음 글 탭 (평소엔 좁게, 올리면 제목이 펼쳐진다) */
+.side-nav .side {
+	position: absolute;
+	top: 50%;
+	z-index: 10;
+	transform: translateY(-50%);
+	display: grid;
+	grid-template-columns: auto;
+	justify-items: center;
+	align-items: center;
+	gap: 6px;
+	width: 56px;
+	padding: 14px 0;
+	background: rgba(2, 2, 10, 0.78);
+	border: 1px solid var(--cyan);
+	color: var(--cyan);
+	cursor: pointer;
+	box-shadow: 0 0 14px rgba(85, 255, 255, 0.35);
+}
+.side-nav .prev {
+	left: 8px;
+}
+.side-nav .next {
+	right: 8px;
+}
+.side-nav .arrow {
+	font-size: 1.8em;
+	line-height: 1;
+}
+.side-nav .tag {
+	font-size: 0.85em;
+	color: #ff7af5;
+}
+.side-nav .label {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	width: max-content;
+	max-width: 26ch;
+	padding: 10px 1.2ch;
+	background: var(--cyan);
+	color: #000;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s;
+}
+.side-nav .prev .label {
+	left: calc(100% + 6px);
+}
+.side-nav .next .label {
+	right: calc(100% + 6px);
+}
+.side-nav .side:hover,
+.side-nav .side:focus-visible {
+	background: var(--cyan);
+	color: #000;
+}
+.side-nav .side:hover .tag,
+.side-nav .side:focus-visible .tag {
+	color: #5a005a;
+}
+.side-nav .side:hover .label,
+.side-nav .side:focus-visible .label {
+	opacity: 1;
+}
+.hover-tip {
+	position: fixed;
+	z-index: 30;
+	pointer-events: none;
+	padding: 6px 1ch;
+	background: rgba(2, 2, 10, 0.9);
+	border: 1px solid #ff3cf0;
+	color: #fff;
+	white-space: nowrap;
+	box-shadow: 0 0 12px rgba(255, 60, 240, 0.5);
+}
+.hover-tip b {
+	color: #ffff55;
+	font-weight: normal;
+}
+.nav .prev-mobile {
+	display: none;
+}
+/* 좁은 화면: 양옆 버튼 대신 아래 명령줄에 이전 글 */
+@media (max-width: 760px) {
+	.side-nav {
+		display: none;
+	}
+	.nav .prev-mobile {
+		display: inline-flex;
+	}
+}
+
 /* ------------------------------------------------------------ 일반 HTML 리더(글 · 소개 · 연락처 · 도움말) */
 .reader-wrap:not(.open) {
 	position: absolute;

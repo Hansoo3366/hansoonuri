@@ -95,7 +95,7 @@ export interface Guide {
 }
 
 export function makeGuide(): Guide {
-	const size = 0.075;
+	const size = 0.068;
 	const group = new THREE.Group();
 	const body = voxels(GUIDE, GUIDE_PAL, size, 3, (ch) => ch !== 'G' && ch !== 'R');
 	const eyes = voxels(GUIDE, GUIDE_PAL, size, 3.2, (ch) => ch === 'G');

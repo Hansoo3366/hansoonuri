@@ -27,6 +27,8 @@ interface AppState {
 	log: string[];
 	progress: number;
 	hover: 'monitor' | 'panel' | null;
+	/** 마우스가 올라간 다른 패널의 글 번호 */
+	hoverKey: string | null;
 	slow: boolean;
 	page: number;
 }
@@ -57,6 +59,7 @@ export const app: AppState = $state({
 	log: [],
 	progress: 0,
 	hover: null,
+	hoverKey: null,
 	slow: false,
 	/** 게시판 쪽(0부터) */
 	page: 0

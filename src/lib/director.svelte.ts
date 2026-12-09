@@ -9,7 +9,7 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { app, type Mode } from './app.svelte';
 import { detectCaps, isPortrait, TEXT_MODE_KEY } from './caps';
-import { docByKey, docByPath, nextPost, pageCount, pageOfPost, site } from './content';
+import { docByKey, docByPath, nextPost, pageCount, pageOfPost, prevPost, site } from './content';
 import { synth } from './audio/synth';
 import type { Engine } from './three/engine';
 import { bbsHref, docHref, homeHref } from './paths';
@@ -75,7 +75,10 @@ async function getEngine(): Promise<Engine> {
 					connect();
 				},
 				onPanelClick: (key) => openKey(key),
-				onHover: (k) => (app.hover = k),
+				onHover: (k, key) => {
+					app.hover = k;
+					app.hoverKey = k === 'panel' ? (key ?? null) : null;
+				},
 				onSlow: handleSlow,
 				onProgress: (ratio, label) => {
 					app.progress = ratio;
@@ -487,6 +490,14 @@ export function next(): void {
 		return;
 	}
 	const n = nextPost(d.key);
+	if (n) navLateral(docHref(n));
+}
+
+/** 사이버 공간에서 이전 글로 (화면 버튼 전용, 명령어는 그대로) */
+export function prev(): void {
+	const d = app.cur ? docByKey(app.cur) : undefined;
+	if (app.mode !== 'cyber' || !d || d.kind !== 'post') return;
+	const n = prevPost(d.key);
 	if (n) navLateral(docHref(n));
 }
 

@@ -9,7 +9,7 @@ import type { CyberScene } from './cyber';
 export interface EngineHooks {
 	onMonitorClick(): void;
 	onPanelClick(key: string): void;
-	onHover(kind: 'monitor' | 'panel' | null): void;
+	onHover(kind: 'monitor' | 'panel' | null, key?: string): void;
 	/** 지속 저프레임 감지 */
 	onSlow(): void;
 	onProgress(ratio: number, label: string): void;
@@ -67,6 +67,7 @@ export class Engine {
 	private h = 1;
 	private dprMax: number;
 	private hoverKind: 'monitor' | 'panel' | null = null;
+	private hoverKey: string | null = null;
 	private reduceParallax = false;
 	// 저프레임 감시
 	private fpsT0 = 0;
@@ -422,7 +423,7 @@ export class Engine {
 			return hit ? { kind: 'monitor' } : null;
 		}
 		if (this.cyber) {
-			const key = this.cyber.pick(this.raycaster);
+			const key = this.cyber.pick(this.raycaster, this.restKey);
 			return key ? { kind: 'panel', key } : null;
 		}
 		return null;
@@ -433,12 +434,15 @@ export class Engine {
 		this.mouse.copy(n);
 		if (e.pointerType !== 'mouse') return;
 		const hit = this.pick(e);
-		const kind = hit && !(hit.kind === 'panel' && hit.key === this.restKey) ? hit.kind : null;
-		if (kind !== this.hoverKind) {
+		const kind = hit ? hit.kind : null;
+		const key = hit?.kind === 'panel' ? (hit.key ?? null) : null;
+		if (kind !== this.hoverKind || key !== this.hoverKey) {
 			this.hoverKind = kind;
+			this.hoverKey = key;
 			this.canvas.style.cursor = kind ? 'pointer' : '';
 			this.room.setHover(kind === 'monitor');
-			this.hooks.onHover(kind);
+			this.cyber?.setHover(key);
+			this.hooks.onHover(kind, key ?? undefined);
 		}
 	};
 
@@ -446,8 +450,10 @@ export class Engine {
 		this.mouse.set(0, 0);
 		if (this.hoverKind) {
 			this.hoverKind = null;
+			this.hoverKey = null;
 			this.canvas.style.cursor = '';
 			this.room.setHover(false);
+			this.cyber?.setHover(null);
 			this.hooks.onHover(null);
 		}
 	};

@@ -34,6 +34,7 @@ interface Panel {
 	reveal: number;
 	delay: number;
 	focus: number;
+	hover: number;
 	image: HTMLImageElement | null;
 }
 
@@ -384,6 +385,7 @@ export class CyberScene {
 	private sinceEnter = 0;
 	private length: number;
 	private camPos = new THREE.Vector3();
+	private hoverKey: string | null = null;
 	/** 누리봇: 보고 있는 패널 옆으로 걸어오는 안내 로봇 */
 	private guide: Guide;
 	private guidePos = new THREE.Vector3(0, 0, 12);
@@ -592,7 +594,13 @@ export class CyberScene {
 			plane.scale.set(this.PW, this.PH, 1);
 			plane.userData.key = doc.key;
 			g.add(plane);
-			this.pickables.push(plane);
+			// 클릭 영역: 패널보다 넉넉한 보이지 않는 판(받침대까지 포함)
+			const hitArea = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ visible: false }));
+			hitArea.scale.set(this.PW * 1.25, this.PH * 1.25 + this.CY * 0.6, 1);
+			hitArea.position.y = -this.CY * 0.3;
+			hitArea.userData.key = doc.key;
+			g.add(hitArea);
+			this.pickables.push(hitArea);
 
 			// 빛나는 테두리(HDR → 블룸)
 			const frameMat = new THREE.MeshBasicMaterial({ color: frameColor.clone(), toneMapped: false });
@@ -658,6 +666,7 @@ export class CyberScene {
 				reveal: 1,
 				delay: 0,
 				focus: 0,
+				hover: 0,
 				image: null
 			};
 			if (doc.images.length) {
@@ -788,9 +797,17 @@ export class CyberScene {
 		this.warp = 1 - k;
 	}
 
-	pick(ray: THREE.Raycaster): string | null {
-		const hit = ray.intersectObjects(this.pickables, false)[0];
-		return hit ? (hit.object.userData.key as string) : null;
+	/** 지금 보는 패널(skip)은 건너뛰고, 그 뒤에 걸린 다른 패널을 고른다 */
+	pick(ray: THREE.Raycaster, skip?: string | null): string | null {
+		for (const hit of ray.intersectObjects(this.pickables, false)) {
+			const key = hit.object.userData.key as string;
+			if (key !== skip) return key;
+		}
+		return null;
+	}
+
+	setHover(key: string | null): void {
+		this.hoverKey = key;
 	}
 
 	// ------------------------------------------------------------ 갱신 · 렌더
@@ -813,8 +830,12 @@ export class CyberScene {
 			p.focus += (target - p.focus) * Math.min(1, dt * 4);
 			p.mat.uniforms.uReveal.value = p.reveal;
 			p.mat.uniforms.uFocus.value = p.focus;
+			const hov = p.doc.key === this.hoverKey && p.doc.key !== this.focusKey;
+			p.hover += ((hov ? 1 : 0) - p.hover) * Math.min(1, dt * 10);
 			const k = 0.9 + 1.6 * p.focus + 0.25 * Math.sin(t * 2 + p.center.z);
-			p.frameMat.color.setRGB(0.33 * k, 1.0 * k, 1.0 * k);
+			// 마우스가 올라가면 마젠타로 빛나며 살짝 커진다
+			p.frameMat.color.setRGB(0.33 * k + 1.9 * p.hover, 1.0 * k - 0.6 * p.hover, 1.0 * k + 0.6 * p.hover);
+			p.group.scale.setScalar(1 + 0.06 * p.hover);
 			p.group.position.y = this.CY + Math.sin(t * 0.8 + p.center.x) * 0.04;
 		}
 
@@ -845,8 +866,8 @@ export class CyberScene {
 			const sgn = Math.sign(right.x * toward) || 1;
 			const target = fp.center
 				.clone()
-				.addScaledVector(right, sgn * (this.PW / 2 + 0.95))
-				.addScaledVector(n, 0.25)
+				.addScaledVector(right, sgn * (this.PW / 2 + 1.3))
+				.addScaledVector(n, -1.1)
 				.setY(0);
 			const d = target.clone().sub(this.guidePos);
 			const dist = d.length();

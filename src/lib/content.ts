@@ -193,6 +193,12 @@ export function nextPost(key: string): Doc | undefined {
 	return postDocs[(i + 1) % postDocs.length];
 }
 
+export function prevPost(key: string): Doc | undefined {
+	const i = postDocs.findIndex((d) => d.key === key);
+	if (i < 0) return undefined;
+	return postDocs[(i - 1 + postDocs.length) % postDocs.length];
+}
+
 export function pageOfPost(key: string): number {
 	const i = postDocs.findIndex((d) => d.key === key);
 	return i < 0 ? 0 : Math.floor(i / pageSize);
