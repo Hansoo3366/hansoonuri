@@ -124,6 +124,18 @@
 				skipToBoard();
 			}}><span class="long">3D 건너뛰고</span>글 목록 보기 ›</a
 		>
+		{#if app.booted && app.canGl}
+			<!-- 3D ↔ 텍스트 모드 전환: 언제든 보이는 자리. 3D 로 돌아갈 때는 같은 주소를 3D 로 다시 연다 -->
+			<button
+				class="mute gl-toggle"
+				type="button"
+				aria-pressed={!app.gl}
+				onclick={() => {
+					if (app.gl) textMode();
+					else location.assign(`${location.pathname}?3d`);
+				}}>{app.gl ? '3D 끄기' : '3D 켜기'}</button
+			>
+		{/if}
 		<button
 			class="mute"
 			type="button"

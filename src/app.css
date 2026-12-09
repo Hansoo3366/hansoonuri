@@ -164,6 +164,13 @@ html.nogl .app[data-s='cyber'] .stage {
 .skip {
 	white-space: nowrap;
 }
+/* 3D 켜기/끄기 + 음소거를 오른쪽에 붙여 둔다 */
+.gl-toggle {
+	white-space: nowrap;
+}
+.gl-toggle + .mute {
+	margin-left: 0;
+}
 .topbar .long {
 	/* 뒤 글자와의 띄어쓰기(작은 화면에서는 이 단어째 숨긴다) */
 	margin-right: 1ch;
