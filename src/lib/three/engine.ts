@@ -332,6 +332,18 @@ export class Engine {
 		return this.room.screenRect(this.camera, this.w, this.h);
 	}
 
+	/** cyber → screen: 화면 바로 앞에서 모니터 정면 줌 포즈로 물러난다(줌인을 거꾸로) */
+	unzoomFromScreen(dur: number, onStep?: (k: number) => void): Promise<void> {
+		const p = this.room.zoomPose(this.aspect);
+		const from = {
+			pos: p.look.clone().add(p.pos.clone().sub(p.look).multiplyScalar(0.42)),
+			look: p.look.clone(),
+			fov: p.fov
+		};
+		this.restKind = 'zoom';
+		return this.tweenTo(p, dur, { from, ease: (k) => 1 - Math.pow(1 - k, 3), onUpdate: onStep });
+	}
+
 	zoomOut(dur: number, onStep?: (k: number) => void): Promise<void> {
 		this.restKind = 'room';
 		return this.tweenTo(this.room.roomPose(this.aspect), dur, { onUpdate: onStep });

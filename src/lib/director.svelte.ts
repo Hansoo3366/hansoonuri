@@ -35,6 +35,7 @@ const ZOOM_MS = 1400;
 const UNZOOM_MS = 1300;
 const WARP_MS = 1800;
 const FLY_MS = 1450;
+const UNZOOM_FROM_CYBER_MS = 900;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -384,18 +385,11 @@ async function fly(e: Engine, key: string) {
 async function cyberToScreen(e: Engine) {
 	synth.ambience(false);
 	app.cur = null;
-	app.mode = 'screen';
-	focusCmd();
-	// 게시판이 모니터 안으로 줄어드는 동안 뒤에 모니터(책상)가 바로 보이도록 3D 를 즉시 책상으로 바꾼다
-	if (app.roomReady) {
-		e.setActive('room');
-		e.snapZoom();
-		e.room.setScreenBlank(1);
-		e.renderOnce();
-	}
-	await wait(520);
-	if (app.mode !== 'screen') return;
 	if (!app.roomReady) {
+		app.mode = 'screen';
+		focusCmd();
+		await wait(520);
+		if (app.mode !== 'screen') return;
 		e.stop();
 		void ensureRoom().then(() => {
 			if (!engine || app.mode !== 'screen') return;
@@ -405,8 +399,24 @@ async function cyberToScreen(e: Engine) {
 		});
 		return;
 	}
+	// 줌인을 거꾸로: 화면 바로 앞에서 카메라가 물러나고, 게시판(HTML)은 모니터 크기에 붙어 함께 줄어든다
 	e.setActive('room');
-	e.snapZoom();
+	e.room.setScreenBlank(1);
+	updateRect();
+	const R = app.rect;
+	const follow = () => {
+		if (!R.w) return;
+		const c = e.liveScreenRect();
+		app.zoomT = { x: c.x + c.w / 2 - (R.x + R.w / 2), y: c.y + c.h / 2 - (R.y + R.h / 2), s: c.w / R.w };
+	};
+	if (!e.isRunning) e.start();
+	const done = e.unzoomFromScreen(UNZOOM_FROM_CYBER_MS, follow);
+	follow(); // 첫 프레임부터 게시판이 화면 앞 크기로 시작하게
+	app.mode = 'screen';
+	focusCmd();
+	await done;
+	app.zoomT = null;
+	if (app.mode !== 'screen') return;
 	e.renderOnce();
 	e.stop();
 }
