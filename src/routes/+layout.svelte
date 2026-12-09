@@ -22,6 +22,7 @@
 	import Board from '#lib/components/Board.svelte';
 	import Hud from '#lib/components/Hud.svelte';
 	import Loader from '#lib/components/Loader.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 
 	let { children }: LayoutProps = $props();
 	let canvas: HTMLCanvasElement;
@@ -86,7 +87,12 @@
 	class="app"
 	class:framed
 	class:loading={app.loading}
+	class:busy={app.busy}
+	class:zooming={app.zoomT !== null}
 	data-s={app.mode}
+	style:--zx="{app.zoomT?.x ?? 0}px"
+	style:--zy="{app.zoomT?.y ?? 0}px"
+	style:--zs={app.zoomT?.s ?? 1}
 	style:--sx="{app.rect.x}px"
 	style:--sy="{app.rect.y}px"
 	style:--sw="{app.rect.w}px"
@@ -101,8 +107,7 @@
 		<Loader />
 
 		<div class="room-ui" class:hot={app.hover === 'monitor'}>
-			<button type="button" onclick={connect}>▶ 모니터를 누르면 접속합니다</button>
-			<p aria-hidden="true">모니터 클릭 · Enter</p>
+			<button type="button" onclick={connect}><Icon name="power" />접속</button>
 		</div>
 
 		<Board />
@@ -117,19 +122,19 @@
 		<a
 			class="skip"
 			href={bbsHref()}
-			aria-label="3D 건너뛰고 글 목록 보기"
 			onclick={(e) => {
 				if (e.metaKey || e.ctrlKey || e.shiftKey) return;
 				e.preventDefault();
 				skipToBoard();
-			}}><span class="long">3D 건너뛰고</span>글 목록 보기 ›</a
+			}}>글 목록으로 건너뛰기</a
 		>
 		{#if app.booted && app.canGl}
 			<!-- 3D ↔ 텍스트 모드 전환: 언제든 보이는 자리. 3D 로 돌아갈 때는 같은 주소를 3D 로 다시 연다 -->
 			<button
-				class="mute gl-toggle"
+				class="icon-btn"
 				type="button"
-				aria-pressed={!app.gl}
+				aria-label={app.gl ? '3D 끄기' : '3D 켜기'}
+				title={app.gl ? '3D 끄기' : '3D 켜기'}
 				onclick={() => {
 					if (app.gl) textMode();
 					else {
@@ -138,15 +143,15 @@
 						const href = new URL(`${path}?3d`, location.origin).href;
 						if (href.startsWith(`${location.origin}/`)) location.assign(href);
 					}
-				}}>{app.gl ? '3D 끄기' : '3D 켜기'}</button
+				}}><Icon name={app.gl ? 'cube' : 'cube-off'} /></button
 			>
 		{/if}
 		<button
-			class="mute"
+			class="icon-btn"
 			type="button"
-			aria-pressed={app.muted}
 			aria-label={app.muted ? '소리 켜기' : '소리 끄기'}
-			onclick={toggleMute}>♪ <span class="long">소리</span>{app.muted ? '꺼짐' : '켜짐'}</button
+			title={app.muted ? '소리 켜기' : '소리 끄기'}
+			onclick={toggleMute}><Icon name={app.muted ? 'sound-off' : 'sound'} /></button
 		>
 	</div>
 

@@ -307,9 +307,27 @@ async function roomToScreen(e: Engine) {
 	e.room.ledMode = 'dialing';
 	e.clearHover();
 	e.start();
-	await e.zoomIn(ZOOM_MS, () => {
-		app.mode = 'screen';
-	});
+	// 줌 후반부터 게시판(HTML)을 모니터 크기에 맞춰 따라붙이며 서서히 드러낸다
+	updateRect();
+	const R = app.rect;
+	await e.zoomIn(
+		ZOOM_MS,
+		() => {
+			app.mode = 'screen';
+		},
+		(k) => {
+			e.room.setScreenBlank((k - 0.55) / 0.12);
+			if (k < 0.55 || k >= 1 || !R.w) return;
+			const c = e.liveScreenRect();
+			app.zoomT = {
+				x: c.x + c.w / 2 - (R.x + R.w / 2),
+				y: c.y + c.h / 2 - (R.y + R.h / 2),
+				s: c.w / R.w
+			};
+		},
+		0.6
+	);
+	app.zoomT = null;
 	synth.crtOn();
 	e.room.ledMode = 'online';
 	e.renderOnce();
@@ -334,14 +352,15 @@ async function toRoom(e: Engine, from: Mode) {
 	e.room.ledMode = 'idle';
 	if (from !== 'room') e.snapZoom();
 	e.start();
-	await e.zoomOut(UNZOOM_MS);
+	// 게시판(HTML)이 사라지는 동안 모니터 글자가 서서히 돌아온다
+	await e.zoomOut(UNZOOM_MS, (k) => e.room.setScreenBlank(1 - k / 0.3));
 }
 
 async function warpIn(e: Engine, key: string) {
 	app.cur = key;
 	app.page = pageOfPost(key);
 	if (!app.cyberReady) {
-		say('사이버 공간에 접속하는 중...');
+		say('접속 중...');
 		await ensureCyber();
 		say('');
 	}

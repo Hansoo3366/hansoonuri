@@ -29,6 +29,8 @@ interface AppState {
 	hover: 'monitor' | 'panel' | null;
 	/** 마우스가 올라간 다른 패널의 글 번호 */
 	hoverKey: string | null;
+	/** 모니터 줌 도중 게시판을 최종 위치 기준으로 옮기고 줄이는 값(줌이 아닐 때 null) */
+	zoomT: { x: number; y: number; s: number } | null;
 	slow: boolean;
 	page: number;
 }
@@ -60,6 +62,7 @@ export const app: AppState = $state({
 	progress: 0,
 	hover: null,
 	hoverKey: null,
+	zoomT: null,
 	slow: false,
 	/** 게시판 쪽(0부터) */
 	page: 0

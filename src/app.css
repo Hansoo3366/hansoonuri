@@ -135,6 +135,10 @@ html.nogl .app[data-s='cyber'] .stage {
 	pointer-events: auto;
 }
 .skip {
+	position: absolute;
+	left: 14px;
+	top: max(10px, env(safe-area-inset-top));
+	transform: translateY(-160%);
 	background: rgba(2, 2, 10, 0.78);
 	border: 1px solid var(--cyan);
 	color: var(--cyan);
@@ -144,48 +148,36 @@ html.nogl .app[data-s='cyber'] .stage {
 	display: inline-flex;
 	align-items: center;
 }
-.skip:hover,
 .skip:focus-visible {
+	transform: none;
 	background: var(--cyan);
 	color: #000;
 }
 .app:not([data-s='room']) .skip {
 	visibility: hidden;
 }
-.mute {
-	margin-left: auto;
+.icon-btn {
+	display: inline-grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
 	background: rgba(2, 2, 10, 0.78);
 	border: 1px solid var(--dim);
 	color: var(--text);
-	padding: 6px 1.2ch;
-	min-height: 44px;
 	cursor: pointer;
 }
-.skip {
-	white-space: nowrap;
+.topbar .icon-btn:first-of-type {
+	margin-left: auto;
 }
-/* 3D 켜기/끄기 + 음소거를 오른쪽에 붙여 둔다 */
-.gl-toggle {
-	white-space: nowrap;
-}
-.gl-toggle + .mute {
-	margin-left: 0;
-}
-.topbar .long {
-	/* 뒤 글자와의 띄어쓰기(작은 화면에서는 이 단어째 숨긴다) */
-	margin-right: 1ch;
-}
-@media (max-width: 520px) {
-	.topbar .long {
-		display: none;
-	}
-}
-.mute[aria-pressed='true'] {
-	color: var(--dim);
-}
-.mute:hover {
+.icon-btn:hover,
+.icon-btn:focus-visible {
 	border-color: var(--cyan);
 	color: var(--cyan);
+}
+.icon {
+	display: block;
+	flex: none;
 }
 
 /* ------------------------------------------------------------ 접속 로그(로딩) */
@@ -259,6 +251,10 @@ html.nogl .loader {
 }
 .room-ui button {
 	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 1ch;
+	font-size: 18px;
 	background: rgba(2, 2, 10, 0.72);
 	border: 1px solid var(--cyan);
 	color: var(--cyan);
@@ -272,14 +268,9 @@ html.nogl .loader {
 	background: var(--cyan);
 	color: #000;
 }
-.room-ui p {
-	margin: 0;
-	color: var(--dim);
-	font-size: 14px;
-	text-shadow: 0 1px 2px #000;
-}
 .app:not([data-s='room']) .room-ui,
-.app.loading .room-ui {
+.app.loading .room-ui,
+.app.busy .room-ui {
 	display: none;
 }
 
@@ -335,6 +326,13 @@ html.nogl .loader {
 		inset 0 0 26px rgba(0, 0, 0, 0.55),
 		inset 0 0 3px rgba(140, 170, 255, 0.35);
 }
+/* 모니터 줌 도중: 최종 크기로 배치한 게시판을 지금 모니터 크기만큼 줄여 따라붙인다 */
+.app.zooming .term {
+	transform: translate(var(--zx), var(--zy)) scale(var(--zs));
+	transition:
+		opacity 0.45s,
+		visibility 0s;
+}
 .term-in {
 	flex: 1;
 	min-height: 0;
@@ -345,14 +343,8 @@ html.nogl .loader {
 	padding: 22px clamp(16px, 4cqi, 34px) 14px;
 	scrollbar-color: var(--cyan) transparent;
 }
-.dial {
-	margin: 0 0 12px;
-	color: var(--dim);
-	font-size: 14px;
-	line-height: 1.4;
-}
 .term h1 {
-	margin: 0;
+	margin: 0 0 16px;
 	font: 400 clamp(36px, 9cqi, 72px) / 1 var(--display);
 	letter-spacing: 0.06em;
 	color: var(--hi);
@@ -365,9 +357,6 @@ html.nogl .loader {
 	letter-spacing: 0.3em;
 	color: var(--cyan);
 	text-shadow: none;
-}
-.sub {
-	margin: 10px 0 16px;
 }
 .bar {
 	display: flex;
@@ -641,7 +630,12 @@ html.nogl .loader {
 	color: #ffff55;
 	font-weight: normal;
 }
-.nav .prev-mobile {
+.nav .ib {
+	justify-content: center;
+	min-width: 44px;
+	padding: 0;
+}
+.nav .mobile-only {
 	display: none;
 }
 /* 좁은 화면: 양옆 버튼 대신 아래 명령줄에 이전 글 */
@@ -649,7 +643,7 @@ html.nogl .loader {
 	.side-nav {
 		display: none;
 	}
-	.nav .prev-mobile {
+	.nav .mobile-only {
 		display: inline-flex;
 	}
 }

@@ -27,34 +27,26 @@ export function paintScreen(c: CanvasRenderingContext2D, cursorOn: boolean): voi
 	c.textBaseline = 'top';
 	c.textAlign = 'left';
 
-	c.fillStyle = C.dim;
-	c.font = `22px ${FONT}`;
-	c.fillText(`ATDT ${site.dial}`, L, 40);
-	c.fillText(site.connect, L, 68);
-
 	c.font = `92px ${FONT}`;
 	c.fillStyle = '#000';
-	c.fillText(site.name, L + 6, 116);
+	c.fillText(site.name, L + 6, 50);
 	c.fillStyle = C.hi;
-	c.fillText(site.name, L, 110);
+	c.fillText(site.name, L, 44);
 
 	c.font = `26px ${FONT}`;
-	c.fillStyle = C.text;
-	c.fillText(site.welcome, L, 222);
-
 	c.fillStyle = C.cyan;
-	c.fillRect(L, 272, W - L * 2, 36);
+	c.fillRect(L, 176, W - L * 2, 36);
 	c.fillStyle = '#000';
-	c.fillText(site.boardName, L + 12, 277);
+	c.fillText(site.boardName, L + 12, 181);
 	c.textAlign = 'right';
-	c.fillText(`총 ${postDocs.length}건`, W - L - 12, 277);
+	c.fillText(`총 ${postDocs.length}건`, W - L - 12, 181);
 	c.textAlign = 'left';
 
 	c.fillStyle = C.text;
-	c.fillRect(L, 326, W - L * 2, 3);
-	const rows = postDocs.slice(0, 7);
+	c.fillRect(L, 230, W - L * 2, 3);
+	const rows = postDocs.slice(0, 9);
 	rows.forEach((d, i) => {
-		const y = 344 + i * 40;
+		const y = 248 + i * 40;
 		c.fillStyle = C.text;
 		c.textAlign = 'right';
 		c.fillText(d.key, L + 46, y);
@@ -66,7 +58,7 @@ export function paintScreen(c: CanvasRenderingContext2D, cursorOn: boolean): voi
 		c.textAlign = 'left';
 	});
 	c.fillStyle = C.text;
-	c.fillRect(L, 344 + rows.length * 40 + 6, W - L * 2, 3);
+	c.fillRect(L, 248 + rows.length * 40 + 6, W - L * 2, 3);
 
 	const by = H - 74;
 	c.fillStyle = C.cyan;
@@ -93,6 +85,7 @@ uniform float uPower;   // 0 → 1 전원 켜짐 스윕
 uniform float uHover;   // 0 → 1 마우스 호버 강조
 uniform float uCurve;   // 배럴 왜곡 세기
 uniform float uGain;
+uniform float uBlank;  // 0 → 1: 글자를 지우고 빈 파란 화면으로(HTML 게시판과 겹칠 때 이중으로 보이지 않게)
 varying vec2 vUv;
 
 vec2 barrel(vec2 uv) {
@@ -117,6 +110,7 @@ void main() {
 	col.r = texture2D(map, suv + vec2(ab, 0.0)).r;
 	col.g = texture2D(map, suv).g;
 	col.b = texture2D(map, suv - vec2(ab, 0.0)).b;
+	col = mix(col, texture2D(map, vec2(0.985, 0.6)).rgb, uBlank);
 
 	// 주사선: 화면에 비해 너무 촘촘하면(멀리서 볼 때) 대비를 줄여 무아레를 막는다.
 	float lines = 300.0;
@@ -175,6 +169,7 @@ export function createCrt(maxAnisotropy: number): CrtScreen {
 			map: { value: texture },
 			uTime: { value: 0 },
 			uPower: { value: 0 },
+			uBlank: { value: 0 },
 			uHover: { value: 0 },
 			uCurve: { value: 0.045 },
 			uGain: { value: 1.25 }

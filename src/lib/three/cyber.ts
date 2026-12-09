@@ -273,7 +273,6 @@ function drawPanel(p: Panel, portrait: boolean): void {
 		c.textAlign = 'left';
 	}
 
-	const footer = d.kind === 'post' ? 'P 이전화면 · N 다음 글' : 'P 이전화면';
 	const hasImg = !!(p.image && p.image.complete && p.image.naturalWidth);
 	const imgArea = hasImg ? (portrait ? { w: W - pad * 2, h: H * 0.28 } : { w: W * 0.36, h: 0 }) : null;
 	const textW = W - pad * 2 - (imgArea && !portrait ? imgArea.w + 24 : 0);
@@ -353,10 +352,6 @@ function drawPanel(p: Panel, portrait: boolean): void {
 		c.strokeRect(boxX + (imgArea.w - iw) / 2, boxY + (boxH - ih) / 2, iw, ih);
 	}
 
-	c.fillStyle = '#8a8cc0';
-	c.font = `26px ${FONT}`;
-	c.textBaseline = 'top';
-	c.fillText(footer, pad, H - pad - 24);
 	c.fillStyle = 'rgba(0,0,0,.13)';
 	for (let s = 0; s < H; s += 4) c.fillRect(0, s, W, 1);
 	p.tex.needsUpdate = true;
@@ -899,7 +894,7 @@ export class CyberScene {
 			const off = p.distanceTo(a.clone().addScaledVector(ab, h));
 			const want =
 				THREE.MathUtils.smoothstep(off, this.PW / 2 + 0.6, this.PW / 2 + 1.6) *
-				THREE.MathUtils.smoothstep(p.distanceTo(a), 2, 4);
+				THREE.MathUtils.smoothstep(p.distanceTo(a), 4, 6.5);
 			c.vis += (want - c.vis) * Math.min(1, dt * 6);
 			c.obj.visible = c.vis > 0.02;
 			c.obj.scale.setScalar(Math.max(0.001, c.vis));

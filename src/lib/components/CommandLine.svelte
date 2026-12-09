@@ -8,7 +8,7 @@
 	let {
 		id,
 		forMode,
-		hint = true,
+		hint = false,
 		children
 	}: { id: string; forMode: Mode; hint?: boolean; children?: Snippet } = $props();
 	let input: HTMLInputElement | undefined = $state();
@@ -51,7 +51,7 @@
 		/>
 	</form>
 	{#if hint}
-		<p class="hint" id="{id}-hint">번호를 입력하고 Enter · A 소개 · M 편지 · H 도움말 · P 나가기</p>
+		<p class="hint" id="{id}-hint">번호 + Enter · H 도움말</p>
 	{/if}
 	{#if app.mode === forMode}
 		<p class="msg" role="status">{app.msg}</p>

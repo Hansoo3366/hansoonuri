@@ -3,6 +3,7 @@
 	import { back, next, prev, setReader } from '#lib/director.svelte.ts';
 	import { contact, docByKey, nextPost, prevPost } from '#lib/content.ts';
 	import CommandLine from './CommandLine.svelte';
+	import Icon from './Icon.svelte';
 	import { copyText } from './copy';
 
 	const doc = $derived(app.cur ? docByKey(app.cur) : undefined);
@@ -43,18 +44,29 @@
 <div class="hud" inert={app.booted && app.mode !== 'cyber'}>
 	<CommandLine id="cmd-cyber" forMode="cyber" hint={false}>
 		<div class="nav" role="group" aria-label="이동">
-			<button type="button" onclick={back}>P 이전화면</button>
+			<button type="button" class="ib" onclick={back} aria-label="이전화면 (P)" title="이전화면 (P)"
+				><Icon name="back" /></button
+			>
 			{#if doc?.kind === 'post'}
-				<button type="button" class="prev-mobile" onclick={prev}>◀ 이전 글</button>
-				<button type="button" onclick={next}>N 다음 글</button>
+				<button type="button" class="ib mobile-only" onclick={prev} aria-label="이전 글" title="이전 글"
+					><Icon name="prev" /></button
+				>
+				<button type="button" class="ib mobile-only" onclick={next} aria-label="다음 글 (N)" title="다음 글 (N)"
+					><Icon name="next" /></button
+				>
 			{/if}
 			{#if doc?.kind === 'contact'}
 				<a href="mailto:{contact.email}">메일 쓰기</a>
 				<button type="button" onclick={() => copyText(contact.email)}>주소 복사</button>
 			{/if}
 			{#if app.gl}
-				<button type="button" aria-pressed={app.reader} onclick={() => setReader(!app.reader)}
-					>{app.reader ? '3D 패널로 보기' : '일반 텍스트로 보기'}</button
+				<button
+					type="button"
+					class="ib"
+					aria-pressed={app.reader}
+					aria-label="텍스트로 보기"
+					title="텍스트로 보기"
+					onclick={() => setReader(!app.reader)}><Icon name="text" /></button
 				>
 			{/if}
 		</div>

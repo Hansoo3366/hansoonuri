@@ -222,6 +222,11 @@ export class RoomScene {
 		this.powerTarget = 1;
 	}
 
+	/** 모니터 글자를 지운 정도(0 보임 → 1 빈 화면) */
+	setScreenBlank(v: number): void {
+		if (this.crt) this.crt.material.uniforms.uBlank.value = Math.min(1, Math.max(0, v));
+	}
+
 	update(dt: number, t: number): void {
 		if (!this.ready) return;
 		// 전원 스윕 & 호버

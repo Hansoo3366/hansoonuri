@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { back, next, setReader } from '#lib/director.svelte.ts';
+	import { back, next } from '#lib/director.svelte.ts';
 	import { contact, credits, nextPost, site, type Doc } from '#lib/content.ts';
 	import { copyText } from './copy';
 	import { bbsHref, docHref } from '#lib/paths.ts';
@@ -82,11 +82,8 @@
 					if (plain(e)) return;
 					e.preventDefault();
 					next();
-				}}>N 다음 글: {nxt.title}</a
+				}}>N 다음 글</a
 			>
-		{/if}
-		{#if app.gl && app.reader}
-			<button type="button" onclick={() => setReader(false)}>3D 패널로 돌아가기</button>
 		{/if}
 	</nav>
 </article>

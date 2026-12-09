@@ -3,7 +3,7 @@
 	import { back, openKey, pageMove } from '#lib/director.svelte.ts';
 	import { pageCount, pageSize, postDocs, posts, site } from '#lib/content.ts';
 	import CommandLine from './CommandLine.svelte';
-	import { docHref, homeHref } from '#lib/paths.ts';
+	import { docHref } from '#lib/paths.ts';
 	import { docByKey } from '#lib/content.ts';
 
 	const keyHref = (k: string) => docHref(docByKey(k)!);
@@ -24,12 +24,10 @@
 
 <main class="term" inert={app.booted && app.mode !== 'screen'} aria-label="{site.name} 게시판">
 	<div class="term-in">
-		<p class="dial">ATDT {site.dial}<br />{site.connect}</p>
 		<h1>{site.name}<small>{site.nameEn}</small></h1>
-		<p class="sub">{site.welcome}</p>
 
 		<div class="bar">
-			<span>{site.boardName}</span><span>총 {postDocs.length}건 · {app.page + 1}/{pageCount}쪽</span>
+			<span>{site.boardName}</span><span>총 {postDocs.length}건{#if pageCount > 1} · {app.page + 1}/{pageCount}쪽{/if}</span>
 		</div>
 		{#if site.notice}<p class="notice">{site.notice}</p>{/if}
 
@@ -77,9 +75,7 @@
 			<a class="key" href={keyHref('m')} onclick={(e) => go(e, 'm')}><b>M</b> 편지 보내기</a>
 			<a class="key" href={keyHref('h')} onclick={(e) => go(e, 'h')}><b>H</b> 도움말</a>
 			{#if app.gl}
-				<button class="key" type="button" onclick={back}><b>P</b> 책상으로 나가기</button>
-			{:else if app.booted && app.canGl}
-				<a class="key" href="{homeHref()}?3d" data-sveltekit-reload><b>3D</b> 책상 화면으로 보기</a>
+				<button class="key" type="button" onclick={back}><b>P</b> 나가기</button>
 			{/if}
 		</nav>
 	</div>

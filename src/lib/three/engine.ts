@@ -308,7 +308,8 @@ export class Engine {
 	}
 
 	/** room → screen: 1.4초 줌인. nearEnd 는 끝나기 0.25초 전에 한 번 불린다 */
-	zoomIn(dur: number, nearEnd: () => void): Promise<void> {
+	/** nearEnd 는 줌이 fireAt 지점을 지날 때 한 번, onStep 은 매 프레임(k: 0→1) */
+	zoomIn(dur: number, nearEnd: () => void, onStep?: (k: number) => void, fireAt = 0.82): Promise<void> {
 		this.restKind = 'zoom';
 		let fired = false;
 		const fire = () => {
@@ -317,17 +318,23 @@ export class Engine {
 				nearEnd();
 			}
 		};
-		const lead = Math.min(0.9, 250 / Math.max(dur, 1));
 		return this.tweenTo(this.room.zoomPose(this.aspect), dur, {
 			onUpdate: (k) => {
-				if (k >= 1 - lead) fire();
+				onStep?.(k);
+				if (k >= fireAt) fire();
 			}
 		}).then(fire);
 	}
 
-	zoomOut(dur: number): Promise<void> {
+	/** 지금 카메라에서 모니터 Screen 이 화면에 차지하는 사각형(줌 도중 HTML 게시판을 따라붙이는 데 쓴다) */
+	liveScreenRect() {
+		this.camera.updateMatrixWorld();
+		return this.room.screenRect(this.camera, this.w, this.h);
+	}
+
+	zoomOut(dur: number, onStep?: (k: number) => void): Promise<void> {
 		this.restKind = 'room';
-		return this.tweenTo(this.room.roomPose(this.aspect), dur);
+		return this.tweenTo(this.room.roomPose(this.aspect), dur, { onUpdate: onStep });
 	}
 
 	/** screen → cyber: 화면을 뚫고 들어가는 워프 */
