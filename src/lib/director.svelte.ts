@@ -135,6 +135,7 @@ export function textMode(persist = true): void {
 	}
 	document.documentElement.classList.add('nogl');
 	app.slow = false;
+	app.msg = '';
 	app.gl = false;
 	engine?.stop();
 	synth.ambience(false);
