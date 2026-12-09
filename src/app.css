@@ -1,0 +1,739 @@
+/* 한수누리 전역 스타일
+ * 설계: 세 겹의 세계. 책상(3D) → 모니터 화면(PC통신, 실제 HTML) → 화면 속(사이버 공간, 3D).
+ * 화면 글자는 16색 ANSI 팔레트 토큰만 쓴다(프로토타입과 같은 색 토큰). */
+@font-face {
+	font-family: 'Galmuri11';
+	src: url('/fonts/Galmuri11.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Galmuri11';
+	src: url('/fonts/Galmuri11-Bold.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+:root {
+	--void: #02020a;
+	--screen: #0000a8;
+	--text: #d4d6ea;
+	--hi: #ffff55;
+	--cyan: #55ffff;
+	--green: #55ff55;
+	--dim: #8a8cc0;
+	--red: #ff5555;
+	--display: 'Galmuri11', 'DungGeunMo', 'NanumGothicCoding', 'D2Coding', monospace;
+	--body: 'Galmuri11', 'DungGeunMo', 'NanumGothicCoding', 'D2Coding', monospace;
+	color-scheme: dark;
+}
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+body {
+	background: var(--void);
+	color: var(--text);
+	font: 16px/1.55 var(--body);
+	-webkit-font-smoothing: none;
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+button,
+input {
+	font: inherit;
+	color: inherit;
+}
+a {
+	color: var(--cyan);
+}
+:focus-visible {
+	outline: 2px solid var(--hi);
+	outline-offset: 2px;
+}
+[hidden] {
+	display: none !important;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+/* ------------------------------------------------------------ 골격 */
+.app {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+}
+.stage {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	background: var(--void);
+}
+.gl {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+	touch-action: none;
+}
+html.nogl .gl {
+	display: none;
+}
+.app[data-s='cyber'] .stage::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 5;
+	background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.14) 2px 3px);
+}
+/* WebGL 이 없을 때의 사이버 공간 배경: CSS 원근 격자 */
+html.nogl .app[data-s='cyber'] .stage {
+	background:
+		linear-gradient(to bottom, var(--void) 0 48%, transparent 48%),
+		repeating-linear-gradient(to right, rgba(85, 255, 255, 0.18) 0 1px, transparent 1px 64px),
+		repeating-linear-gradient(to bottom, rgba(36, 52, 200, 0.5) 0 1px, transparent 1px 32px),
+		var(--void);
+}
+
+/* ------------------------------------------------------------ 상단 고정 줄: 건너뛰기 · 음소거 */
+.topbar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 20;
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 1ch;
+	padding: max(10px, env(safe-area-inset-top)) 14px 0;
+	pointer-events: none;
+}
+.topbar > * {
+	pointer-events: auto;
+}
+.skip {
+	background: rgba(2, 2, 10, 0.78);
+	border: 1px solid var(--cyan);
+	color: var(--cyan);
+	padding: 6px 1.5ch;
+	text-decoration: none;
+	min-height: 44px;
+	display: inline-flex;
+	align-items: center;
+}
+.skip:hover,
+.skip:focus-visible {
+	background: var(--cyan);
+	color: #000;
+}
+.app:not([data-s='room']) .skip {
+	visibility: hidden;
+}
+.mute {
+	margin-left: auto;
+	background: rgba(2, 2, 10, 0.78);
+	border: 1px solid var(--dim);
+	color: var(--text);
+	padding: 6px 1.2ch;
+	min-height: 44px;
+	cursor: pointer;
+}
+.skip {
+	white-space: nowrap;
+}
+.topbar .long {
+	/* 뒤 글자와의 띄어쓰기(작은 화면에서는 이 단어째 숨긴다) */
+	margin-right: 1ch;
+}
+@media (max-width: 520px) {
+	.topbar .long {
+		display: none;
+	}
+}
+.mute[aria-pressed='true'] {
+	color: var(--dim);
+}
+.mute:hover {
+	border-color: var(--cyan);
+	color: var(--cyan);
+}
+
+/* ------------------------------------------------------------ 접속 로그(로딩) */
+.loader {
+	position: absolute;
+	inset: 0;
+	z-index: 8;
+	display: grid;
+	place-items: center;
+	background: var(--void);
+	transition:
+		opacity 0.5s,
+		visibility 0s 0.5s;
+}
+.loader.off {
+	opacity: 0;
+	visibility: hidden;
+}
+html.nogl .loader {
+	display: none;
+}
+.loader pre {
+	margin: 0;
+	min-width: min(520px, 86vw);
+	font: 16px/1.6 var(--body);
+	color: var(--dim);
+	white-space: pre-wrap;
+}
+.loader pre b {
+	font-weight: 400;
+	color: var(--green);
+}
+.loader .bar-p {
+	margin-top: 10px;
+	height: 14px;
+	border: 1px solid var(--dim);
+	padding: 2px;
+}
+.loader .bar-p i {
+	display: block;
+	height: 100%;
+	background: repeating-linear-gradient(to right, var(--cyan) 0 10px, transparent 10px 12px);
+	transition: width 0.2s;
+}
+.cursor {
+	display: inline-block;
+	width: 0.6em;
+	height: 1em;
+	vertical-align: -0.15em;
+	background: var(--hi);
+	animation: blink 1.06s steps(1) infinite;
+}
+@keyframes blink {
+	50% {
+		opacity: 0;
+	}
+}
+
+/* ------------------------------------------------------------ 책상 UI */
+.room-ui {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	bottom: max(22px, env(safe-area-inset-bottom));
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	z-index: 3;
+	pointer-events: none;
+}
+.room-ui button {
+	pointer-events: auto;
+	background: rgba(2, 2, 10, 0.72);
+	border: 1px solid var(--cyan);
+	color: var(--cyan);
+	padding: 8px 2ch;
+	min-height: 44px;
+	cursor: pointer;
+}
+.room-ui button:hover,
+.room-ui button:focus-visible,
+.room-ui.hot button {
+	background: var(--cyan);
+	color: #000;
+}
+.room-ui p {
+	margin: 0;
+	color: var(--dim);
+	font-size: 14px;
+	text-shadow: 0 1px 2px #000;
+}
+.app:not([data-s='room']) .room-ui,
+.app.loading .room-ui {
+	display: none;
+}
+
+/* ------------------------------------------------------------ 게시판(PC통신 화면) */
+.term {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	background:
+		repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.15) 2px 3px), var(--screen);
+	opacity: 0;
+	visibility: hidden;
+	container-type: inline-size;
+	transform-origin: 50% 50%;
+	transition:
+		opacity 0.35s,
+		transform 0.7s cubic-bezier(0.6, 0, 0.9, 0.4),
+		visibility 0s 0.7s;
+}
+.app[data-s='screen'] .term {
+	opacity: 1;
+	visibility: visible;
+	transition:
+		opacity 0.25s,
+		transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+		visibility 0s;
+}
+.app[data-s='cyber'] .term {
+	transform: scale(3);
+}
+/* 하이브리드 방식 B: 모니터 Screen 투영 사각형에 라운드 베젤 마스크로 맞춘다 */
+.app.framed .term {
+	left: var(--sx);
+	top: var(--sy);
+	width: var(--sw);
+	height: var(--sh);
+	right: auto;
+	bottom: auto;
+	border-radius: 2.6% / 3.4%;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.app.framed .term::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: inherit;
+	background: radial-gradient(ellipse at 50% 50%, transparent 62%, rgba(0, 0, 20, 0.45) 100%);
+	box-shadow:
+		inset 0 0 26px rgba(0, 0, 0, 0.55),
+		inset 0 0 3px rgba(140, 170, 255, 0.35);
+}
+.term-in {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	width: 100%;
+	max-width: 900px;
+	margin-inline: auto;
+	padding: 22px clamp(16px, 4cqi, 34px) 14px;
+	scrollbar-color: var(--cyan) transparent;
+}
+.dial {
+	margin: 0 0 12px;
+	color: var(--dim);
+	font-size: 14px;
+	line-height: 1.4;
+}
+.term h1 {
+	margin: 0;
+	font: 400 clamp(36px, 9cqi, 72px) / 1 var(--display);
+	letter-spacing: 0.06em;
+	color: var(--hi);
+	text-shadow: 4px 4px 0 #000;
+}
+.term h1 small {
+	display: block;
+	margin-top: 6px;
+	font-size: 14px;
+	letter-spacing: 0.3em;
+	color: var(--cyan);
+	text-shadow: none;
+}
+.sub {
+	margin: 10px 0 16px;
+}
+.bar {
+	display: flex;
+	justify-content: space-between;
+	gap: 1ch;
+	flex-wrap: wrap;
+	background: var(--cyan);
+	color: #000;
+	padding: 1px 1ch;
+}
+.notice {
+	margin: 8px 0 12px;
+	color: var(--hi);
+}
+.list {
+	border-block: 2px solid var(--text);
+	padding-block: 4px;
+}
+.list ol {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.row,
+.cols {
+	display: grid;
+	grid-template-columns: 4ch minmax(0, 1fr) 7ch 13ch 5ch;
+	column-gap: 1.5ch;
+	width: 100%;
+	padding: 3px 1ch;
+	text-align: left;
+}
+.cols {
+	color: var(--cyan);
+	border-bottom: 1px dashed var(--dim);
+	margin-bottom: 4px;
+}
+.row {
+	color: var(--text);
+	text-decoration: none;
+	min-height: 32px;
+	align-items: center;
+}
+.row:hover,
+.row:focus-visible,
+.row.on {
+	background: var(--cyan);
+	color: #000;
+	outline: none;
+}
+.num {
+	text-align: right;
+}
+.pager {
+	display: flex;
+	gap: 2ch;
+	justify-content: center;
+	margin: 10px 0 0;
+}
+.keys {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 2.5ch;
+	margin: 14px 0 0;
+}
+.key {
+	background: none;
+	border: 0;
+	padding: 4px 0;
+	cursor: pointer;
+	color: var(--text);
+	text-decoration: none;
+	min-height: 32px;
+}
+.key b {
+	font-weight: 400;
+	color: var(--hi);
+}
+.key:hover,
+.key:focus-visible {
+	background: var(--cyan);
+	color: #000;
+	outline: none;
+}
+.key:hover b,
+.key:focus-visible b {
+	color: #000;
+}
+.key:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+@container (max-width: 600px) {
+	.row,
+	.cols {
+		grid-template-columns: 3ch minmax(0, 1fr) 6ch;
+	}
+	.c-when,
+	.c-hits {
+		display: none;
+	}
+}
+
+/* ------------------------------------------------------------ 하단 명령줄 */
+.cmdline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 2ch;
+	padding: 8px clamp(12px, 3cqi, 24px) 10px;
+	border-top: 2px solid var(--cyan);
+	background: #00006e;
+}
+.cmdline form {
+	display: flex;
+	align-items: center;
+	gap: 1ch;
+}
+.cmdline label {
+	color: var(--cyan);
+	white-space: nowrap;
+}
+.cmdline input {
+	width: 9ch;
+	background: #0a0a40;
+	border: 0;
+	border-bottom: 2px solid var(--text);
+	color: var(--hi);
+	padding: 1px 0.5ch;
+	caret-color: var(--hi);
+	text-transform: uppercase;
+	font-size: 16px;
+	border-radius: 0;
+}
+.cmdline input:focus-visible {
+	outline: none;
+	border-bottom-color: var(--hi);
+}
+.hint {
+	color: var(--dim);
+	margin: 0;
+}
+.msg {
+	color: var(--hi);
+	margin: 0;
+}
+.msg:empty {
+	display: none;
+}
+
+/* 사이버 공간 HUD */
+.hud {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 10;
+	display: none;
+	background: rgba(2, 2, 10, 0.86);
+	container-type: inline-size;
+	padding-bottom: env(safe-area-inset-bottom);
+}
+.app[data-s='cyber'] .hud {
+	display: block;
+}
+.hud .cmdline {
+	background: transparent;
+}
+.nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 1.5ch;
+	margin-left: auto;
+}
+.nav button,
+.nav a {
+	background: none;
+	border: 1px solid var(--cyan);
+	color: var(--cyan);
+	padding: 2px 1ch;
+	min-height: 36px;
+	cursor: pointer;
+	text-decoration: none;
+	display: inline-flex;
+	align-items: center;
+}
+.nav button:hover,
+.nav a:hover,
+.nav button[aria-pressed='true'] {
+	background: var(--cyan);
+	color: #000;
+}
+
+/* ------------------------------------------------------------ 일반 HTML 리더(글 · 소개 · 연락처 · 도움말) */
+.reader-wrap:not(.open) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.reader-wrap.open {
+	position: absolute;
+	inset: max(56px, 7%) 16px 96px;
+	z-index: 9;
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+	pointer-events: none;
+}
+.flat {
+	pointer-events: auto;
+	width: 100%;
+	max-width: 680px;
+	max-height: 100%;
+	overflow: auto;
+	background: var(--screen);
+	border: 6px double var(--text);
+	padding: 14px 20px 18px;
+	box-shadow: 0 0 0 1px #000, 0 0 40px rgba(85, 255, 255, 0.25);
+}
+.flat .where {
+	margin: -14px -20px 12px;
+	padding: 2px 20px;
+	background: var(--cyan);
+	color: #000;
+	display: flex;
+	justify-content: space-between;
+	gap: 1ch;
+}
+.flat h2 {
+	margin: 0 0 6px;
+	font: 400 26px/1.25 var(--display);
+	color: var(--hi);
+}
+.flat .meta {
+	margin: 0 0 12px;
+	color: var(--dim);
+}
+.flat dl {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 8px 2ch;
+	margin: 0;
+	border-top: 1px dashed var(--dim);
+	padding-top: 12px;
+}
+.flat dt {
+	color: var(--cyan);
+}
+.flat dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.flat h3 {
+	margin: 18px 0 8px;
+	font-weight: 400;
+	font-size: 16px;
+	color: var(--hi);
+}
+.flat figure {
+	margin: 14px 0 0;
+}
+.flat img {
+	max-width: 100%;
+	height: auto;
+	border: 2px solid var(--cyan);
+	display: block;
+}
+.flat figcaption {
+	color: var(--dim);
+	font-size: 14px;
+	margin-top: 4px;
+}
+.flat .actions,
+.flat .doc-nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 2ch;
+	margin: 16px 0 0;
+}
+.flat .actions a,
+.flat .actions button,
+.flat .doc-nav a,
+.flat .doc-nav button {
+	background: none;
+	border: 1px solid var(--cyan);
+	color: var(--cyan);
+	padding: 4px 1.2ch;
+	min-height: 40px;
+	display: inline-flex;
+	align-items: center;
+	text-decoration: none;
+	cursor: pointer;
+}
+.flat .actions a:hover,
+.flat .actions button:hover,
+.flat .doc-nav a:hover,
+.flat .doc-nav button:hover {
+	background: var(--cyan);
+	color: #000;
+}
+.flat ul.links {
+	margin: 12px 0 0;
+	padding-left: 2ch;
+}
+@media (max-width: 520px) {
+	.flat dl {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+	.flat dd {
+		margin-bottom: 8px;
+	}
+	.reader-wrap.open {
+		inset: 60px 8px 132px;
+	}
+}
+
+/* ------------------------------------------------------------ 알림(저프레임 폴백) */
+.toast {
+	position: absolute;
+	left: 50%;
+	top: 64px;
+	transform: translateX(-50%);
+	z-index: 30;
+	background: var(--screen);
+	border: 2px solid var(--hi);
+	padding: 10px 14px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 1.5ch;
+	align-items: center;
+	max-width: calc(100vw - 24px);
+}
+.toast p {
+	margin: 0;
+}
+.toast button {
+	background: none;
+	border: 1px solid var(--cyan);
+	color: var(--cyan);
+	padding: 4px 1ch;
+	min-height: 40px;
+	cursor: pointer;
+}
+
+/* ------------------------------------------------------------ JS 이전 / WebGL 없음 / JS 없음 */
+html.nogl .app[data-s='room'] .term,
+html:not(.js) .app[data-s='room'] .term,
+html:not(.js) .app[data-s='screen'] .term {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+}
+html:not(.js) .loader,
+html:not(.js) .room-ui,
+html:not(.js) .gl {
+	display: none;
+}
+html:not(.js) .reader-wrap:not(:empty) {
+	position: absolute;
+	inset: 0;
+	z-index: 9;
+	width: auto;
+	height: auto;
+	overflow: auto;
+	clip-path: none;
+	white-space: normal;
+	background: var(--void);
+	padding: 16px;
+}
+html:not(.js) body {
+	overflow: auto;
+}

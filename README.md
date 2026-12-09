@@ -1,0 +1,130 @@
+# 한수누리 (HANSOONURI)
+
+90년대 PC통신(나우누리 오마주) 콘셉트의 3D 포트폴리오.
+밤의 책상 위 CRT 모니터로 `ATDT 01443` 접속 → 파란 게시판에서 글 번호를 고르면 → 사이버 공간의 글 패널로 날아간다.
+
+- SvelteKit(`adapter-static`, 전 페이지 프리렌더) + TypeScript
+- three.js + pmndrs/postprocessing (Bloom)
+- 소리는 전부 Web Audio API 합성 (음원 파일 없음)
+- 외부 CDN 없음. 글꼴(Galmuri11)·Draco 디코더 모두 셀프 호스팅
+
+## 실행
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
+
+## 빌드 · 검사
+
+```bash
+npm run build        # build/ 에 정적 사이트 생성 (모든 주소 프리렌더)
+npm run preview      # 빌드 결과 확인
+npm run lint         # ESLint
+npm run check        # svelte-check (타입 검사)
+```
+
+`build/` 폴더를 아무 정적 호스팅(Netlify, Vercel, GitHub Pages, S3 등)에 그대로 올리면 된다.
+
+## 주소
+
+| 주소 | 내용 |
+| --- | --- |
+| `/` | 책상 (3D) |
+| `/bbs` | 게시판 |
+| `/work/[slug]` | 글 (사이버 공간 패널) |
+| `/about` · `/contact` · `/help` | 자기소개(A) · 편지 보내기(M) · 도움말(H) |
+
+모든 주소는 3D 없이도 읽을 수 있는 HTML로 프리렌더된다.
+
+### 주소 뒤 옵션
+
+| 옵션 | 효과 |
+| --- | --- |
+| `?text` | 3D를 끄고 텍스트로만 보기 (이 탭에서 계속 유지) |
+| `?3d` | 텍스트 모드를 풀고 3D로 다시 보기 |
+| `?lite` | 저사양 모드 강제 (블룸 끔, 그림자 끔, 비 1/3, 해상도 ≤ 1.5배) |
+
+WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면 3D를 내려받지 않고 게시판/본문 HTML로 바로 시작한다.
+모바일·저사양 기기는 자동으로 저사양 모드가 되고, 그래도 프레임이 계속 낮으면 "텍스트로 보기" 안내가 뜬다.
+
+## 내용 고치기: `content/portfolio.json`
+
+게시판 목록, 3D 패널, 정적 HTML, `<title>`·OG 태그가 전부 이 파일 하나에서 나온다. 코드 수정 없이 이 파일만 고치면 된다.
+
+### `site`
+
+| 키 | 뜻 |
+| --- | --- |
+| `name` / `nameEn` | 사이트 이름 (게시판 제목, `<title>`) |
+| `description` | 검색·공유 미리보기 설명 |
+| `dial` / `connect` | 접속 화면 문구 (`ATDT 01443`, `CONNECT …`) |
+| `welcome` / `boardName` | 게시판 인사말 / 게시판 이름 |
+| `sample` / `notice` | `true`면 "예시" 표시와 노란 안내문을 보여 준다. **실제 내용으로 바꾼 뒤 `false`로** |
+| `url` | 배포 주소 (예: `https://example.com`). 넣으면 canonical·OG 이미지가 절대 주소가 된다 |
+| `pageSize` | 게시판 한 쪽에 보일 글 수 (넘치면 `F`/`B`로 쪽 넘김) |
+
+### `profile` · `contact`
+
+- `profile.lines`: `["항목", "내용"]` 쌍의 목록 → `/about`
+- `contact.email`, `contact.links`(`{ "label", "url" }`), `contact.notice` → `/contact` (M)
+
+### `posts`
+
+```json
+{
+  "no": 6,
+  "slug": "my-new-work",
+  "title": "새 작업",
+  "category": "웹",
+  "period": "2026.01-03",
+  "hits": 10,
+  "summary": "한 줄 요약",
+  "role": "맡은 역할",
+  "tools": ["도구1", "도구2"],
+  "result": "결과",
+  "links": [{ "label": "사이트", "url": "https://…" }],
+  "images": [{ "src": "/images/my-new-work.png", "alt": "화면 설명" }]
+}
+```
+
+- `no`는 게시판 번호이자 명령어(`6` Enter). 겹치지 않게.
+- `slug`는 주소(`/work/my-new-work`). 영문 소문자·숫자·`-`.
+- 이미지는 `static/images/`에 넣고 `src`를 `/images/…`로. 3D 패널과 HTML 본문에 함께 나온다.
+- 글 수가 늘면 게시판 쪽 넘김과 사이버 공간 패널 배치가 자동으로 늘어난다 (12건으로 확인).
+
+## 에셋 다시 만들기
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `npm run assets` | Blender로 책상 씬 재생성 → `static/models/desk.glb`, `assets/blender/desk_scene.blend` (Blender 5.x 필요, PATH에 `blender`) |
+| `npm run assets -- -- --render` | 위 + 검수용 프리뷰 렌더 `assets/previews/*.png` |
+| `npm run draco` | `three` 패키지의 Draco 디코더를 `static/draco/`로 복사 (three 버전을 올린 뒤 실행) |
+| `npm run og` | `assets/previews/01_desk_hero.png` → `static/og-image.png` (1200×630) |
+
+에셋 출처·라이선스는 [`docs/assets.md`](docs/assets.md), 설계 결정은 [`docs/decisions.md`](docs/decisions.md).
+
+## 조작
+
+| 키 | 동작 |
+| --- | --- |
+| 모니터 클릭 · `Enter` | 접속 |
+| 숫자 + `Enter` | 글 열기 |
+| `A` / `M` / `H` | 자기소개 / 편지 보내기 / 도움말 |
+| `N` | 다음 글 |
+| `F` / `B` | 게시판 다음 쪽 / 이전 쪽 (글이 한 쪽을 넘을 때) |
+| `P` · `Esc` · 브라우저 뒤로 | 이전 화면 |
+| 아무 키 | 전환 연출 건너뛰기 |
+
+## 폴더
+
+```
+content/portfolio.json     내용 (단일 원천)
+src/lib/content.ts         내용 → 문서 모델
+src/lib/director.svelte.ts 화면 상태 · 전환 · 명령 처리
+src/lib/three/             room(책상) · crt(화면 셰이더) · cyber(사이버 공간) · engine
+src/lib/audio/synth.ts     Web Audio 합성음
+src/lib/components/        게시판 · 명령줄 · HUD · 본문(Reader) · SEO
+static/                    models · draco · fonts · og-image
+scripts/                   build_assets.py (Blender) · make-og.mjs
+```

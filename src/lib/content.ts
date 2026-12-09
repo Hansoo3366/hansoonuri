@@ -1,0 +1,205 @@
+/**
+ * 콘텐츠 단일 원천: content/portfolio.json 하나를 읽어
+ * 게시판 목록 · 사이버 공간 패널 · 정적 HTML 페이지 · <title>/OG 메타가 모두 쓰는 Doc 모델을 만든다.
+ */
+import raw from '../../content/portfolio.json';
+
+export interface LinkItem {
+	label: string;
+	url: string;
+}
+export interface ImageItem {
+	src: string;
+	alt: string;
+}
+export interface Post {
+	no: number;
+	slug: string;
+	title: string;
+	category: string;
+	period: string;
+	hits?: number;
+	summary: string;
+	role: string;
+	tools: string[];
+	result: string;
+	links: LinkItem[];
+	images: (ImageItem | string)[];
+}
+export interface Portfolio {
+	site: {
+		name: string;
+		nameEn: string;
+		description: string;
+		dial: string;
+		connect: string;
+		welcome: string;
+		boardName: string;
+		sample: boolean;
+		notice: string;
+		url: string;
+		pageSize: number;
+	};
+	profile: {
+		name: string;
+		nick: string;
+		id: string;
+		joined: string;
+		grade: string;
+		lines: [string, string][];
+	};
+	contact: { email: string; note: string; links: LinkItem[]; notice: string };
+	posts: Post[];
+}
+
+export type DocKind = 'post' | 'about' | 'contact' | 'help';
+
+/** 게시판 글 · 소개 · 연락처 · 도움말을 같은 모양으로 다루는 문서 */
+export interface Doc {
+	/** 명령 키: 글 번호('5') 또는 'a' | 'm' | 'h' */
+	key: string;
+	kind: DocKind;
+	/** 글이면 주소용 slug */
+	slug?: string;
+	path: string;
+	where: string;
+	title: string;
+	meta: string;
+	lines: [string, string][];
+	links: LinkItem[];
+	images: ImageItem[];
+	/** 메타 description 용 한 줄 요약 */
+	description: string;
+}
+
+export const portfolio = raw as unknown as Portfolio;
+export const site = portfolio.site;
+export const profile = portfolio.profile;
+export const contact = portfolio.contact;
+
+/** 번호 내림차순(최신 글이 위) */
+export const posts: Post[] = [...portfolio.posts].sort((a, b) => b.no - a.no);
+
+function normImages(list: (ImageItem | string)[], title: string): ImageItem[] {
+	return (list ?? []).map((im, i) =>
+		typeof im === 'string' ? { src: im, alt: `${title} 이미지 ${i + 1}` } : im
+	);
+}
+
+function postDoc(p: Post): Doc {
+	return {
+		key: String(p.no),
+		kind: 'post',
+		slug: p.slug,
+		path: `/work/${p.slug}`,
+		where: `작업실 #${p.no}`,
+		title: p.title,
+		meta: `올린이 ${profile.nick} · ${p.period} · ${p.category}`,
+		lines: [
+			['요약', p.summary],
+			['역할', p.role],
+			['도구', p.tools.join(', ')],
+			['결과', p.result]
+		],
+		links: p.links ?? [],
+		images: normImages(p.images, p.title),
+		description: p.summary
+	};
+}
+
+const nums = posts.map((p) => p.no);
+const range = nums.length ? `${Math.min(...nums)} ~ ${Math.max(...nums)}` : '번호';
+
+export const pageSize = Math.max(1, site.pageSize || 10);
+export const pageCount = Math.max(1, Math.ceil(posts.length / pageSize));
+
+const aboutDoc: Doc = {
+	key: 'a',
+	kind: 'about',
+	path: '/about',
+	where: '자기소개 (go PROFILE)',
+	title: profile.name,
+	meta: `ID ${profile.id} · 가입 ${profile.joined} · 등급 ${profile.grade}`,
+	lines: profile.lines,
+	links: [],
+	images: [],
+	description: profile.lines.map((l) => l[1]).join(' ')
+};
+
+const contactDoc: Doc = {
+	key: 'm',
+	kind: 'contact',
+	path: '/contact',
+	where: '편지 보내기 (go MAIL)',
+	title: '연락처',
+	meta: contact.note,
+	lines: [
+		['전자우편', contact.email],
+		...contact.links.map((l) => [l.label, l.url.replace(/^https?:\/\//, '')] as [string, string]),
+		...(contact.notice ? [['안내', contact.notice] as [string, string]] : [])
+	],
+	links: contact.links,
+	images: [],
+	description: `${profile.name}에게 편지 보내기: ${contact.email}`
+};
+
+const helpLines: [string, string][] = [
+	[range, '해당 번호의 글로 날아갑니다.'],
+	['A / M', '자기소개 / 편지 보내기'],
+	['N', '다음 글로 넘어갑니다.'],
+	['P, Esc', '한 단계 뒤로 나갑니다.']
+];
+if (pageCount > 1) helpLines.push(['F / B', '게시판 다음 쪽 / 이전 쪽']);
+
+const helpDoc: Doc = {
+	key: 'h',
+	kind: 'help',
+	path: '/help',
+	where: '도움말 (H)',
+	title: '명령어 안내',
+	meta: '명령을 입력하고 Enter를 누르세요',
+	lines: helpLines,
+	links: [],
+	images: [],
+	description: `${site.name} 명령어 안내와 에셋 크레딧`
+};
+
+/** 도움말(H) 화면 아래에 붙는 에셋 크레딧 — docs/assets.md 와 같은 내용 */
+export const credits: [string, string][] = [
+	['글꼴', 'Galmuri11 © Lee Minseo (quiple) · SIL OFL 1.1'],
+	['3D', 'three.js © three.js authors · MIT'],
+	['후처리', 'postprocessing © Raoul van Rüschen · Zlib'],
+	['압축', 'Draco 디코더 © Google · Apache-2.0'],
+	['책상 모델', '자체 제작 (Blender 스크립트)'],
+	['소리', '자체 합성 (Web Audio API)']
+];
+
+export const postDocs: Doc[] = posts.map(postDoc);
+export const extraDocs: Doc[] = [aboutDoc, contactDoc, helpDoc];
+export const allDocs: Doc[] = [...postDocs, ...extraDocs];
+
+const byKey = new Map(allDocs.map((d) => [d.key, d]));
+const byPath = new Map(allDocs.map((d) => [d.path, d]));
+
+export const docByKey = (key: string): Doc | undefined => byKey.get(key.toLowerCase());
+export const docByPath = (path: string): Doc | undefined =>
+	byPath.get(path.replace(/\/+$/, '') || '/');
+export const docBySlug = (slug: string): Doc | undefined => byPath.get(`/work/${slug}`);
+
+/** 글 순서상 다음 글(마지막이면 처음으로) */
+export function nextPost(key: string): Doc | undefined {
+	const i = postDocs.findIndex((d) => d.key === key);
+	if (i < 0) return undefined;
+	return postDocs[(i + 1) % postDocs.length];
+}
+
+export function pageOfPost(key: string): number {
+	const i = postDocs.findIndex((d) => d.key === key);
+	return i < 0 ? 0 : Math.floor(i / pageSize);
+}
+
+/** 페이지별 <title> · OG 메타 */
+export function pageTitle(doc?: Doc, fallback?: string): string {
+	if (doc) return `${doc.title} · ${site.name}`;
+	return fallback ? `${fallback} · ${site.name}` : `${site.name} (${site.nameEn})`;
+}

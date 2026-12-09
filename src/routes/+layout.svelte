@@ -1,0 +1,147 @@
+<script lang="ts">
+	import '../app.css';
+	import { onMount, untrack } from 'svelte';
+	import { page } from '$app/state';
+	import type { LayoutProps } from './$types';
+	import { app, isFramed } from '#lib/app.svelte.ts';
+	import {
+		back,
+		boot,
+		connect,
+		focusCmd,
+		shutdown,
+		skipToBoard,
+		skipTransition,
+		sync,
+		targetOf,
+		textMode
+	} from '#lib/director.svelte.ts';
+	import { synth } from '#lib/audio/synth.ts';
+	import { site } from '#lib/content.ts';
+	import { bbsHref } from '#lib/paths.ts';
+	import Board from '#lib/components/Board.svelte';
+	import Hud from '#lib/components/Hud.svelte';
+	import Loader from '#lib/components/Loader.svelte';
+
+	let { children }: LayoutProps = $props();
+	let canvas: HTMLCanvasElement;
+
+	// 부팅 전(SSR · 하이드레이션 직후)에는 주소로 상태를 정한다
+	if (!app.booted) {
+		const t = targetOf(page.url.pathname, true);
+		app.mode = t.mode;
+		app.cur = t.key;
+	}
+
+	onMount(() => {
+		void boot(canvas, page.url.pathname);
+		return shutdown;
+	});
+
+	$effect(() => {
+		const p = page.url.pathname;
+		untrack(() => sync(p));
+	});
+
+	const framed = $derived(isFramed());
+	const readerOpen = $derived(app.mode === 'cyber' && (!app.gl || app.reader));
+
+	function onKey(e: KeyboardEvent) {
+		if (e.isComposing) return;
+		synth.unlock();
+		// 전환 중 아무 키나 누르면 건너뛴다
+		if (skipTransition()) {
+			e.preventDefault();
+			return;
+		}
+		if (e.key === 'Escape') {
+			if (app.reader) {
+				app.reader = false;
+				return;
+			}
+			back();
+			return;
+		}
+		const el = document.activeElement as HTMLElement | null;
+		const tag = el?.tagName ?? '';
+		if (app.mode === 'room') {
+			if (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'A') connect();
+			return;
+		}
+		if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+		if (tag !== 'INPUT') focusCmd();
+	}
+
+	function toggleMute() {
+		synth.unlock();
+		const m = !app.muted;
+		app.muted = m;
+		synth.setMuted(m);
+	}
+</script>
+
+<svelte:window onkeydown={onKey} onpointerdown={() => synth.unlock()} />
+
+<div
+	class="app"
+	class:framed
+	class:loading={app.loading}
+	data-s={app.mode}
+	style:--sx="{app.rect.x}px"
+	style:--sy="{app.rect.y}px"
+	style:--sw="{app.rect.w}px"
+	style:--sh="{app.rect.h}px"
+>
+	<div class="stage">
+		<canvas
+			class="gl"
+			bind:this={canvas}
+			aria-hidden="true"
+		></canvas>
+		<Loader />
+
+		<div class="room-ui" class:hot={app.hover === 'monitor'}>
+			<button type="button" onclick={connect}>▶ 모니터를 누르면 접속합니다</button>
+			<p aria-hidden="true">모니터 클릭 · Enter</p>
+		</div>
+
+		<Board />
+
+		<div class="reader-wrap" class:open={readerOpen}>
+			{@render children()}
+		</div>
+		<Hud />
+	</div>
+
+	<div class="topbar">
+		<a
+			class="skip"
+			href={bbsHref()}
+			aria-label="3D 건너뛰고 글 목록 보기"
+			onclick={(e) => {
+				if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+				e.preventDefault();
+				skipToBoard();
+			}}><span class="long">3D 건너뛰고</span>글 목록 보기 ›</a
+		>
+		<button
+			class="mute"
+			type="button"
+			aria-pressed={app.muted}
+			aria-label={app.muted ? '소리 켜기' : '소리 끄기'}
+			onclick={toggleMute}>♪ <span class="long">소리</span>{app.muted ? '꺼짐' : '켜짐'}</button
+		>
+	</div>
+
+	{#if app.slow}
+		<div class="toast" role="alert">
+			<p>3D 화면이 계속 느립니다.</p>
+			<button type="button" onclick={() => textMode()}>게시판(텍스트)으로 보기</button>
+			<button type="button" onclick={() => (app.slow = false)}>계속 보기</button>
+		</div>
+	{/if}
+
+	<noscript>
+		<p class="sr-only">{site.name}: 자바스크립트 없이도 게시판과 모든 글을 읽을 수 있습니다.</p>
+	</noscript>
+</div>

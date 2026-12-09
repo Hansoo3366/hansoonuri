@@ -1,0 +1,514 @@
+/**
+ * 연출 감독: 주소(라우트) → 상태(room/screen/cyber) 전환, 명령 체계, 3D 엔진 제어.
+ *
+ * - 주소가 바뀌면 sync(path) 가 불리고, 현재 보이는 상태에서 목표 상태까지 연출을 순서대로 실행한다.
+ * - 더 깊이 들어갈 때는 history 에 push(fromParent 표시), 같은 층 이동(N, 패널 클릭)은 replace.
+ *   그래서 사이트 안에서 쌓인 브라우저 뒤로 가기는 P 와 같게 동작한다.
+ */
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import { app, type Mode } from './app.svelte';
+import { detectCaps, isPortrait, TEXT_MODE_KEY } from './caps';
+import { docByKey, docByPath, nextPost, pageCount, pageOfPost, site } from './content';
+import { synth } from './audio/synth';
+import type { Engine } from './three/engine';
+import { bbsHref, docHref, homeHref } from './paths';
+
+interface Target {
+	mode: Mode;
+	key: string | null;
+}
+
+let engine: Engine | null = null;
+let enginePromise: Promise<Engine> | null = null;
+let roomPromise: Promise<void> | null = null;
+let canvasEl: HTMLCanvasElement | null = null;
+let shown: Target | null = null;
+let wantPath = '/';
+let pumping = false;
+let instantNext = false;
+let hiddenWasRunning = false;
+let fine = true;
+let cmdFocus: (() => void) | null = null;
+
+const ZOOM_MS = 1400;
+const UNZOOM_MS = 1300;
+const WARP_MS = 1800;
+const FLY_MS = 1450;
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export function targetOf(path: string, gl = app.gl): Target {
+	const p = path.replace(/\/+$/, '') || '/';
+	if (p === '/') return { mode: gl ? 'room' : 'screen', key: null };
+	if (p === '/bbs') return { mode: 'screen', key: null };
+	const d = docByPath(p);
+	return d ? { mode: 'cyber', key: d.key } : { mode: 'screen', key: null };
+}
+
+export function say(t = ''): void {
+	app.msg = t;
+}
+
+export function registerCmdFocus(fn: (() => void) | null): void {
+	cmdFocus = fn;
+}
+
+export function focusCmd(): void {
+	if (fine) setTimeout(() => cmdFocus?.(), 30);
+}
+
+function log(line: string) {
+	app.log = [...app.log.slice(-9), line];
+}
+
+// ------------------------------------------------------------ 엔진
+async function getEngine(): Promise<Engine> {
+	if (engine) return engine;
+	enginePromise ??= import('./three/engine').then((mod) => {
+		const e = new mod.Engine({
+			canvas: canvasEl!,
+			lite: app.lite,
+			hooks: {
+				onMonitorClick: () => {
+					synth.unlock();
+					connect();
+				},
+				onPanelClick: (key) => openKey(key),
+				onHover: (k) => (app.hover = k),
+				onSlow: handleSlow,
+				onProgress: (ratio, label) => {
+					app.progress = ratio;
+					if (app.loading) log(`RECV ${label.padEnd(22, ' ').slice(0, 22)} ${Math.round(ratio * 100)}%`);
+				}
+			}
+		});
+		engine = e;
+		if (import.meta.env.DEV) (window as unknown as { __engine: Engine }).__engine = e;
+		return e;
+	});
+	return enginePromise;
+}
+
+function ensureRoom(): Promise<void> {
+	roomPromise ??= (async () => {
+		const e = await getEngine();
+		await e.loadRoom();
+		app.roomReady = true;
+		updateRect();
+	})();
+	return roomPromise;
+}
+
+async function ensureCyber(): Promise<void> {
+	const e = await getEngine();
+	await e.loadCyber();
+	app.cyberReady = true;
+}
+
+function updateRect() {
+	if (!engine || !app.roomReady) return;
+	const r = engine.screenRect();
+	app.rect = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
+}
+
+function handleSlow() {
+	if (!engine) return;
+	if (!app.lite) {
+		app.lite = true;
+		engine.setLite(true);
+		updateRect();
+		say('화면이 느려 가벼운 모드로 바꿨습니다.');
+	} else {
+		app.slow = true;
+	}
+}
+
+/** 3D 를 끄고 게시판 · 일반 HTML 로만 본다(저사양 폴백) */
+export function textMode(persist = true): void {
+	if (persist) {
+		try {
+			sessionStorage.setItem(TEXT_MODE_KEY, '1');
+		} catch {
+			/* 무시 */
+		}
+	}
+	document.documentElement.classList.add('nogl');
+	app.slow = false;
+	app.gl = false;
+	engine?.stop();
+	synth.ambience(false);
+	app.busy = false;
+	const t = targetOf(page.url.pathname, false);
+	shown = t;
+	app.mode = t.mode;
+	app.cur = t.key;
+	focusCmd();
+}
+
+// ------------------------------------------------------------ 부팅
+export async function boot(canvas: HTMLCanvasElement, path: string): Promise<void> {
+	canvasEl = canvas;
+	fine = matchMedia('(pointer: fine)').matches;
+	const caps = detectCaps();
+	app.gl = caps.gl;
+	app.canGl = caps.webgl && !caps.reduce;
+	app.lite = caps.lite;
+	app.portrait = isPortrait();
+	app.muted = synth.muted;
+	wantPath = path;
+
+	window.addEventListener('resize', onResize);
+	document.addEventListener('visibilitychange', onVisibility);
+
+	if (!app.gl) {
+		document.documentElement.classList.add('nogl');
+		const t = targetOf(path, false);
+		shown = t;
+		app.mode = t.mode;
+		app.cur = t.key;
+		if (t.key) app.page = pageOfPost(t.key);
+		app.booted = true;
+		focusCmd();
+		return;
+	}
+
+	const t = targetOf(path);
+	app.booted = true;
+	app.busy = true;
+	try {
+		if (t.mode === 'room') {
+			app.mode = 'room';
+			app.loading = true;
+			app.log = [];
+			log('MODEM INIT... OK');
+			log('ATZ');
+			log('OK');
+			log(`ATDT ${site.dial}...`);
+			const e = await getEngine();
+			await ensureRoom();
+			log('CARRIER DETECT...');
+			e.setActive('room');
+			e.snapRoom();
+			e.renderOnce();
+			log(site.connect);
+			await wait(260);
+			app.loading = false;
+			e.room.powerOn();
+			e.start();
+		} else if (t.mode === 'screen') {
+			app.mode = 'screen';
+			focusCmd();
+			// 베젤 배경을 위해 책상을 뒤에서 불러와 정면 줌 프레임을 한 장 그린다
+			void ensureRoom().then(() => {
+				if (!engine || app.mode !== 'screen' || !app.gl) return;
+				engine.setActive('room');
+				engine.room.powerOn(true);
+				engine.snapZoom();
+				engine.renderOnce();
+				void ensureCyber();
+			});
+		} else {
+			app.mode = 'cyber';
+			app.cur = t.key;
+			app.page = pageOfPost(t.key!);
+			app.loading = true;
+			app.log = [];
+			log('MODEM INIT... OK');
+			log(`ATDT ${site.dial}...`);
+			await ensureCyber();
+			log('CARRIER DETECT...');
+			log(site.connect);
+			const e = engine!;
+			e.setActive('cyber');
+			app.loading = false;
+			e.start();
+			await e.warpTo(t.key!, WARP_MS);
+			void ensureRoom();
+		}
+		shown = t;
+	} catch (err) {
+		console.error(err);
+		say('3D 장면을 불러오지 못해 텍스트 화면으로 전환합니다.');
+		app.loading = false;
+		textMode(false);
+	} finally {
+		app.busy = false;
+	}
+	void pump();
+}
+
+export function sync(path: string): void {
+	wantPath = path;
+	if (!app.booted) return;
+	if (app.busy) engine?.skip();
+	void pump();
+}
+
+async function pump(): Promise<void> {
+	if (pumping || !app.booted || !shown) return;
+	pumping = true;
+	try {
+		for (let guard = 0; guard < 8; guard++) {
+			const t = targetOf(wantPath);
+			if (shown && t.mode === shown.mode && t.key === shown.key) break;
+			await transition(shown, t);
+			shown = t;
+		}
+	} finally {
+		pumping = false;
+	}
+}
+
+async function transition(from: Target, to: Target): Promise<void> {
+	say('');
+	app.reader = false;
+	if (!app.gl) {
+		app.mode = to.mode;
+		app.cur = to.key;
+		if (to.key) app.page = pageOfPost(to.key);
+		focusCmd();
+		return;
+	}
+	app.busy = true;
+	try {
+		const e = await getEngine();
+		if (to.mode === 'room') await toRoom(e, from.mode);
+		else if (to.mode === 'screen') {
+			if (from.mode === 'room') await roomToScreen(e);
+			else await cyberToScreen(e);
+		} else if (from.mode === 'cyber') await fly(e, to.key!);
+		else await warpIn(e, to.key!);
+	} finally {
+		app.busy = false;
+	}
+}
+
+async function roomToScreen(e: Engine) {
+	const instant = instantNext;
+	instantNext = false;
+	if (!app.roomReady || instant) {
+		app.mode = 'screen';
+		if (app.roomReady) {
+			e.setActive('room');
+			e.snapZoom();
+			e.renderOnce();
+		}
+		e.stop();
+		focusCmd();
+		void ensureCyber();
+		return;
+	}
+	synth.modem(site.dial);
+	e.room.ledMode = 'dialing';
+	e.clearHover();
+	e.start();
+	await e.zoomIn(ZOOM_MS, () => {
+		app.mode = 'screen';
+	});
+	synth.crtOn();
+	e.room.ledMode = 'online';
+	e.renderOnce();
+	e.stop(); // 게시판에 머무는 동안 3D 루프 완전 정지
+	focusCmd();
+	void ensureCyber(); // 사이버 공간 모듈 지연 로드(백그라운드)
+}
+
+async function toRoom(e: Engine, from: Mode) {
+	synth.ambience(false);
+	app.cur = null;
+	app.mode = 'room';
+	app.hover = null;
+	if (!app.roomReady) {
+		app.loading = true;
+		app.log = [];
+		log(`ATDT ${site.dial}...`);
+		await ensureRoom();
+		app.loading = false;
+	}
+	e.setActive('room');
+	e.room.ledMode = 'idle';
+	if (from !== 'room') e.snapZoom();
+	e.start();
+	await e.zoomOut(UNZOOM_MS);
+}
+
+async function warpIn(e: Engine, key: string) {
+	app.cur = key;
+	app.page = pageOfPost(key);
+	if (!app.cyberReady) {
+		say('사이버 공간에 접속하는 중...');
+		await ensureCyber();
+		say('');
+	}
+	app.mode = 'cyber';
+	focusCmd();
+	e.setActive('cyber');
+	synth.warp(WARP_MS / 1000);
+	synth.ambience(true);
+	e.start();
+	await e.warpTo(key, WARP_MS);
+}
+
+async function fly(e: Engine, key: string) {
+	app.cur = key;
+	app.page = pageOfPost(key);
+	if (!e.isRunning) e.start();
+	await e.flyTo(key, FLY_MS);
+}
+
+async function cyberToScreen(e: Engine) {
+	synth.ambience(false);
+	app.cur = null;
+	app.mode = 'screen';
+	focusCmd();
+	await wait(520);
+	if (app.mode !== 'screen') return;
+	if (!app.roomReady) {
+		e.stop();
+		void ensureRoom().then(() => {
+			if (!engine || app.mode !== 'screen') return;
+			engine.setActive('room');
+			engine.snapZoom();
+			engine.renderOnce();
+		});
+		return;
+	}
+	e.setActive('room');
+	e.snapZoom();
+	e.renderOnce();
+	e.stop();
+}
+
+// ------------------------------------------------------------ 이벤트
+function onResize() {
+	app.portrait = isPortrait();
+	if (!engine) return;
+	engine.resize();
+	updateRect();
+}
+
+function onVisibility() {
+	if (!engine) return;
+	if (document.hidden) {
+		hiddenWasRunning = engine.isRunning;
+		engine.stop();
+	} else if (hiddenWasRunning && app.gl && app.mode !== 'screen') {
+		engine.start();
+	}
+}
+
+export function setReader(on: boolean): void {
+	app.reader = on;
+	if (!engine || !app.gl || app.mode !== 'cyber') return;
+	// 리더가 화면을 덮는 동안에는 3D 를 멈춘다
+	if (on) engine.stop();
+	else engine.start();
+}
+
+/** 전환 중 아무 키나 누르면 건너뛴다 */
+export function skipTransition(): boolean {
+	if (!app.busy || !engine?.tweening) return false;
+	engine.skip();
+	return true;
+}
+
+export function shutdown(): void {
+	window.removeEventListener('resize', onResize);
+	document.removeEventListener('visibilitychange', onVisibility);
+	engine?.dispose();
+	engine = null;
+	enginePromise = null;
+	roomPromise = null;
+}
+
+// ------------------------------------------------------------ 명령 체계
+type Href = ReturnType<typeof homeHref>;
+
+function navDeeper(href: Href) {
+	void goto(href, { state: { fromParent: true }, reset: false });
+}
+
+function navLateral(href: Href) {
+	void goto(href, { replace: true, state: { ...page.state }, reset: false });
+}
+
+function navUp(parent: Href) {
+	if (page.state.fromParent) history.back();
+	else void goto(parent, { replace: true, reset: false });
+}
+
+/** 모니터 클릭 / Enter */
+export function connect(): void {
+	if (app.mode !== 'room' || app.busy || app.loading) return;
+	synth.unlock();
+	navDeeper(bbsHref());
+}
+
+/** 3D 건너뛰고 글 목록으로 */
+export function skipToBoard(): void {
+	if (app.mode !== 'room') return;
+	instantNext = true;
+	navDeeper(bbsHref());
+}
+
+export function openKey(key: string): void {
+	const k = key.trim().toLowerCase();
+	const d = docByKey(k);
+	if (!d) {
+		say('없는 번호나 명령입니다. H를 입력해 보세요.');
+		return;
+	}
+	if (app.mode === 'room' || app.busy) return;
+	say('');
+	if (app.mode === 'cyber') {
+		if (app.cur === d.key) return;
+		navLateral(docHref(d));
+	} else navDeeper(docHref(d));
+}
+
+export function back(): void {
+	if (app.busy) return;
+	if (app.mode === 'cyber') navUp(bbsHref());
+	else if (app.mode === 'screen') {
+		if (!app.gl) {
+			say('여기가 초기화면입니다.');
+			return;
+		}
+		navUp(homeHref());
+	}
+}
+
+export function next(): void {
+	const d = app.cur ? docByKey(app.cur) : undefined;
+	if (app.mode !== 'cyber' || !d || d.kind !== 'post') {
+		say('다음 글이 없습니다.');
+		return;
+	}
+	const n = nextPost(d.key);
+	if (n) navLateral(docHref(n));
+}
+
+export function pageMove(delta: number): void {
+	if (app.mode !== 'screen') {
+		say('게시판 화면에서만 쪽을 넘길 수 있습니다.');
+		return;
+	}
+	const p = app.page + delta;
+	if (p < 0 || p >= pageCount) {
+		say(delta > 0 ? '마지막 쪽입니다.' : '첫 쪽입니다.');
+		return;
+	}
+	app.page = p;
+	say(`${p + 1}/${pageCount}쪽`);
+}
+
+export function run(input: string): void {
+	const v = input.trim().toLowerCase();
+	if (!v) return;
+	if (v === 'p' || v === 'x') back();
+	else if (v === 'n') next();
+	else if (v === 'f' && pageCount > 1) pageMove(1);
+	else if (v === 'b' && pageCount > 1) pageMove(-1);
+	else openKey(v);
+}

@@ -1,7 +1,7 @@
 # 에셋 목록 및 라이선스 기록 (`docs/assets.md`)
 
 > 프로젝트: **한수누리(HANSOONURI)** — 90년대 PC통신(나우누리 오마주) 3D 포트폴리오  
-> 작성일: 2026-12-09 · 단계: 3단계 (에셋 확보)  
+> 작성일: 2026-12-09 · 단계: 3단계 (에셋 확보) · 4단계에서 Draco·사운드·OG 이미지 갱신  
 > 기준 문서: [docs/asset-references.md](./asset-references.md), [docs/decisions.md](./decisions.md)
 
 ---
@@ -43,8 +43,9 @@
 | **폰트 (Regular)** | Galmuri11 Regular (`v2.40.3`) | `static/fonts/Galmuri11.woff2` | 493 KB | https://github.com/quiple/galmuri · https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri11.woff2 | Lee Minseo (`quiple@quiple.dev`) | SIL Open Font License 1.1 (OFL-1.1) | 원본 WOFF2 그대로 셀프 호스팅(무수정). |
 | **폰트 (Bold)** | Galmuri11 Bold (`v2.40.3`) | `static/fonts/Galmuri11-Bold.woff2` | 163 KB | https://github.com/quiple/galmuri · https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri11-Bold.woff2 | Lee Minseo (`quiple@quiple.dev`) | SIL Open Font License 1.1 (OFL-1.1) | 원본 WOFF2 그대로 셀프 호스팅(무수정). |
 | **폰트 라이선스** | Galmuri SIL OFL 1.1 전문 | `static/fonts/OFL-Galmuri.txt` | 4.3 KB | https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/LICENSE.txt | Lee Minseo (`quiple@quiple.dev`) | SIL Open Font License 1.1 (OFL-1.1) | SIL OFL 재배포 조건 준수를 위해 폰트와 함께 포함. |
-| **사운드 (예정)** | 모뎀 접속음·키 입력음·CRT 전원음·사이버 앰비언스 | 4단계 `$lib/audio/synth.ts` (Web Audio API) | 0 KB (코드 합성) | 자체 합성 | Hansoo Kim (HANSOONURI) | 프로젝트 자체 저작 | `ATDT 01443` DTMF + V.32bis 핸드셰이크, 기계식 키 클릭, CRT 디가우스, 사이버 패드 실시간 합성. |
-| **Draco 디코더 (예정)** | Three.js Draco WASM 디코더 | 4단계 `static/draco/` (`three` 패키지에서 복사) | ~180 KB (예정) | https://github.com/google/draco (via `three`) | Google / Three.js Authors | Apache-2.0 / MIT | 4단계 SvelteKit + `three` 설치 시 `node_modules/three/examples/jsm/libs/draco/gltf/`에서 로컬 복사 예정. |
+| **사운드** | 모뎀 접속음·키 입력음·CRT 전원음·사이버 앰비언스 | `src/lib/audio/synth.ts` (Web Audio API) | 0 KB (코드 합성) | 자체 합성 | Hansoo Kim (HANSOONURI) | 프로젝트 자체 저작 | 다이얼톤 → `01443` DTMF → 2100 Hz 응답음 → V.32bis 핸드셰이크 톤·노이즈, 기계식 키 클릭, CRT 전원(고음 휘슬+험), 워프 스윕, 사이버 패드. 첫 사용자 입력 뒤에만 `AudioContext` 생성. |
+| **Draco 디코더** | Three.js Draco 디코더(WASM + JS 폴백) | `static/draco/draco_decoder.wasm` · `draco_wasm_wrapper.js` · `draco_decoder.js` | 187.9 KB · 57.1 KB · 500.5 KB (JS 판은 WASM 미지원 브라우저용 폴백, 보통 내려받지 않음) | https://github.com/google/draco (via `three@0.187.0`) | Google | Apache-2.0 | `npm run draco`로 `node_modules/three/examples/jsm/libs/draco/gltf/`에서 무수정 복사. |
+| **OG 이미지** | 공유 미리보기 이미지 1200×630 | `static/og-image.png` | 202.3 KB | 자체 제작 (`assets/previews/01_desk_hero.png` 가공) | Hansoo Kim (HANSOONURI) | 프로젝트 자체 저작 | `npm run og`(sharp)로 프리뷰 렌더를 1200×630으로 잘라 생성. |
 
 ---
 
@@ -73,4 +74,7 @@
 ## 4. 사이트 크레딧 표기 항목 (4단계 도움말/크레딧 반영)
 
 - **Galmuri11** — Copyright (c) 2019–2025 Lee Minseo (`quiple@quiple.dev`), SIL Open Font License 1.1 (https://galmuri.quiple.dev)
-- **Three.js / pmndrs/postprocessing / Draco** — 4단계 의존성 설치 후 버전 및 라이선스(MIT / Zlib / Apache-2.0) 반영 예정
+- **three.js** `0.187.0` — © three.js authors, MIT
+- **pmndrs/postprocessing** `6.39.6` — © Raoul van Rüschen, Zlib
+- **Draco 디코더** (three 0.187.0 동봉본) — © Google, Apache-2.0
+- 사이트 도움말(`/help`)의 크레딧 목록은 `src/lib/content.ts`의 `credits`에서 나온다.
