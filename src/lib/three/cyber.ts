@@ -15,6 +15,7 @@ import {
 import { allDocs, postDocs, site, type Doc } from '#lib/content.ts';
 import { FONT } from './crt';
 import type { Pose } from './room';
+import { makeCritter, makeGuide, type CritterKind, type Guide } from './sprites';
 
 const CYBER_FOV = 55;
 const WARP_FOV = 108;
@@ -383,6 +384,11 @@ export class CyberScene {
 	private sinceEnter = 0;
 	private length: number;
 	private camPos = new THREE.Vector3();
+	/** 누리봇: 보고 있는 패널 옆으로 걸어오는 안내 로봇 */
+	private guide: Guide;
+	private guidePos = new THREE.Vector3(0, 0, 12);
+	/** 복도를 뛰어다니는 떠돌이들 */
+	private critters: { obj: THREE.Object3D; x: number; z: number; dir: number; speed: number; phase: number; vis: number }[] = [];
 
 	constructor(
 		private readonly renderer: THREE.WebGLRenderer,
@@ -517,6 +523,25 @@ export class CyberScene {
 		// --- 패널 ---
 		this.buildPanels();
 		this.setupComposer();
+
+		// --- 오리지널 복셀 캐릭터 ---
+		this.guide = makeGuide();
+		this.guide.group.position.copy(this.guidePos);
+		s.add(this.guide.group);
+		const kinds: CritterKind[] = ['floppy', 'cat', 'floppy', 'cat', 'floppy', 'cat'];
+		kinds.forEach((kind, i) => {
+			const obj = makeCritter(kind);
+			s.add(obj);
+			this.critters.push({
+				obj,
+				x: (Math.random() * 2 - 1) * 1.6,
+				z: 8 - ((i + Math.random()) / kinds.length) * (L + 8),
+				dir: Math.random() < 0.5 ? -1 : 1,
+				speed: 0.9 + Math.random() * 0.9,
+				phase: Math.random() * 6,
+				vis: 1
+			});
+		});
 
 		// 폰트가 늦게 오면 패널을 다시 그린다
 		if (document.fonts?.load) {
@@ -793,6 +818,8 @@ export class CyberScene {
 			p.group.position.y = this.CY + Math.sin(t * 0.8 + p.center.x) * 0.04;
 		}
 
+		this.updateCharacters(dt, t);
+
 		// 워프 연출: 포털 통과 · 속도선 · 색수차
 		const pm = this.portal.material as THREE.MeshBasicMaterial;
 		pm.opacity = THREE.MathUtils.smoothstep(cam.z, 16.6, 19.6);
@@ -803,6 +830,60 @@ export class CyberScene {
 		if (this.ca) {
 			const o = 0.0035 * this.warp;
 			this.ca.offset.set(o, o * 0.6);
+		}
+	}
+
+	/** 누리봇은 초점 패널의 복도 쪽 옆으로 걸어가고, 떠돌이들은 패널을 가리지 않게 비켜 다닌다 */
+	private updateCharacters(dt: number, t: number) {
+		const cam = this.camera.position;
+		const fp = this.focusKey ? this.panels.get(this.focusKey) : null;
+		const g = this.guide.group;
+		if (fp) {
+			const n = new THREE.Vector3(Math.sin(fp.ry), 0, Math.cos(fp.ry));
+			const right = new THREE.Vector3(Math.cos(fp.ry), 0, -Math.sin(fp.ry));
+			const toward = Math.sign(-fp.center.x) || 1;
+			const sgn = Math.sign(right.x * toward) || 1;
+			const target = fp.center
+				.clone()
+				.addScaledVector(right, sgn * (this.PW / 2 + 0.95))
+				.addScaledVector(n, 0.25)
+				.setY(0);
+			const d = target.clone().sub(this.guidePos);
+			const dist = d.length();
+			if (dist > 30) this.guidePos.copy(target);
+			else if (dist > 0.01) this.guidePos.addScaledVector(d.normalize(), Math.min(dist, dt * (3 + dist * 0.9)));
+			const walking = dist > 0.08;
+			g.position.set(
+				this.guidePos.x,
+				walking ? Math.abs(Math.sin(t * 13)) * 0.16 : 0.04 + Math.sin(t * 2.2) * 0.03,
+				this.guidePos.z
+			);
+		}
+		g.rotation.y = Math.atan2(cam.x - g.position.x, cam.z - g.position.z);
+		this.guide.eyes.visible = t % 3.7 > 0.14;
+		this.guide.led.visible = Math.sin(t * 5) > -0.2;
+
+		// 떠돌이: 복도 가운데를 오가며 깡총. 카메라 → 초점 패널 사이에서는 몸을 줄여 숨는다
+		const a = new THREE.Vector2(cam.x, cam.z);
+		const b = fp ? new THREE.Vector2(fp.center.x, fp.center.z) : a.clone().add(new THREE.Vector2(0, -1));
+		const ab = b.clone().sub(a);
+		const top = 10;
+		const bottom = -this.length - 4;
+		for (const c of this.critters) {
+			c.z += c.dir * c.speed * dt;
+			if (c.z < bottom) c.z = top;
+			if (c.z > top) c.z = bottom;
+			const p = new THREE.Vector2(c.x, c.z);
+			const h = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-4), 0, 1);
+			const off = p.distanceTo(a.clone().addScaledVector(ab, h));
+			const want =
+				THREE.MathUtils.smoothstep(off, this.PW / 2 + 0.6, this.PW / 2 + 1.6) *
+				THREE.MathUtils.smoothstep(p.distanceTo(a), 2, 4);
+			c.vis += (want - c.vis) * Math.min(1, dt * 6);
+			c.obj.visible = c.vis > 0.02;
+			c.obj.scale.setScalar(Math.max(0.001, c.vis));
+			c.obj.position.set(c.x, Math.abs(Math.sin(t * c.speed * 5 + c.phase)) * 0.22, c.z);
+			c.obj.rotation.y = Math.atan2(cam.x - c.x, cam.z - c.z);
 		}
 	}
 
