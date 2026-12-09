@@ -36,7 +36,7 @@
 | --- | --- |
 | `screenshots/01_room_desktop.jpg` | 책상 (데스크톱) |
 | `screenshots/02_board_in_crt.jpg` | CRT 베젤 안 HTML 게시판 |
-| `screenshots/04_cyber_panel.jpg` | 사이버 공간 글 패널 (Bloom, 비, 먼 패널) |
+| `screenshots/04_cyber_panel.jpg` | 사이버 공간 글 패널 (신스웨이브: 하늘 · 해 · 산 · 격자, Bloom) |
 | `screenshots/05_cyber_contact_M.jpg` | M 편지 보내기 패널 + 메일/복사 버튼 |
 | `screenshots/06_reader_help_credits.jpg` | H 도움말, 일반 텍스트 리더 |
 | `screenshots/07_mobile_room.jpg` | 모바일 책상 (lite) |

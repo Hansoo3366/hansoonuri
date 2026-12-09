@@ -1,6 +1,6 @@
 /**
  * 장면 3: 사이버 공간(cyber). 게시판에 들어갈 때 동적 import() 로 불러온다.
- * 네온 격자 바닥 · 데이터 타워 · InstancedMesh 글자 비(한글 자모/숫자 아틀라스) · 글 패널 ·
+ * 트론 · 신스웨이브 풍: 보랏빛 지평선 하늘과 별 · 줄무늬 해 · 와이어프레임 산 · 네온 격자 바닥 · 데이터 타워 · 글 패널 ·
  * pmndrs/postprocessing 블룸(mipmapBlur, luminanceThreshold 1.0 + HDR emissive) · 워프 진입.
  */
 import * as THREE from 'three';
@@ -18,8 +18,6 @@ import type { Pose } from './room';
 
 const CYBER_FOV = 55;
 const WARP_FOV = 108;
-const GLYPHS = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ0123456789';
-const ATLAS_COLS = 6;
 const HDR = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
 
 interface Panel {
@@ -97,9 +95,12 @@ const skyVert = /* glsl */ `
 varying vec3 vDir;
 void main(){ vec4 w = modelMatrix * vec4(position,1.0); vDir = w.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const skyFrag = /* glsl */ `
+uniform float uTime;
 varying vec3 vDir;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main(){
-	float y = normalize(vDir).y;
+	vec3 d = normalize(vDir);
+	float y = d.y;
 	vec3 top = vec3(0.003, 0.003, 0.018);
 	vec3 mid = vec3(0.07, 0.012, 0.16);
 	vec3 hor = vec3(0.62, 0.1, 0.62);
@@ -108,6 +109,17 @@ void main(){
 	if (y < 0.0) col = mix(vec3(0.2, 0.035, 0.24), hor, smoothstep(-0.03, 0.0, y));
 	// 지평선 위 얇은 빛줄(블룸으로 번진다)
 	col += vec3(1.0, 0.3, 0.95) * 1.3 * exp(-abs(y) * 160.0);
+	// 위쪽 하늘의 반짝이는 별(지평선 가까이는 노을에 묻힌다)
+	vec2 sp = vec2(atan(d.z, d.x) * 120.0, asin(y) * 120.0);
+	vec2 cell = floor(sp);
+	float h = hash(cell);
+	if (h > 0.985) {
+		vec2 o = vec2(hash(cell + 7.1), hash(cell + 3.3)) - 0.5;
+		float dd = length(fract(sp) - 0.5 - o * 0.5);
+		float tw = 0.55 + 0.45 * sin(uTime * (1.0 + h * 3.0) + h * 40.0);
+		vec3 sc = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.6, 0.95), step(0.993, h));
+		col += sc * smoothstep(0.18, 0.0, dd) * tw * smoothstep(0.08, 0.3, y) * 1.4;
+	}
 	gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -161,67 +173,6 @@ void main(){
 	}
 	float fade = exp(-length(vWorld - uCam) * 0.02);
 	gl_FragColor = vec4(col * fade, 1.0);
-}`;
-
-const rainVert = /* glsl */ `
-attribute float aSpeed;
-attribute float aSeed;
-attribute float aPhase;
-uniform float uTime;
-uniform vec3 uCam;
-uniform vec2 uSafeA;
-uniform vec2 uSafeB;
-uniform float uSafeR;
-uniform float uWarp;
-varying vec2 vUv;
-varying float vSeed;
-varying float vFade;
-varying float vDist;
-void main(){
-	vec3 base = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
-	float yc = mod(aPhase - uTime * aSpeed, 56.0) - 12.0;
-	vec3 toCam = uCam - base; toCam.y = 0.0;
-	vec3 f = normalize(toCam + vec3(1e-4, 0.0, 0.0));
-	vec3 r = vec3(f.z, 0.0, -f.x);
-	vec3 wp = base + r * position.x + vec3(0.0, yc + position.y * (1.0 + uWarp * 2.0), 0.0);
-	vec2 ab = uSafeB - uSafeA;
-	float h = clamp(dot(base.xz - uSafeA, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-	float d = length(base.xz - (uSafeA + ab * h));
-	vFade = smoothstep(uSafeR, uSafeR + 2.5, d);
-	vec4 mv = viewMatrix * vec4(wp, 1.0);
-	vDist = -mv.z;
-	vUv = uv;
-	vSeed = aSeed;
-	gl_Position = projectionMatrix * mv;
-}`;
-const rainFrag = /* glsl */ `
-uniform sampler2D uAtlas;
-uniform float uTime;
-uniform float uGlyphs;
-uniform float uCols;
-uniform float uBright;
-varying vec2 vUv;
-varying float vSeed;
-varying float vFade;
-varying float vDist;
-float hash(float n){ return fract(sin(n) * 43758.5453); }
-void main(){
-	if (vFade < 0.002) discard;
-	float cells = 18.0;
-	float fy = vUv.y * cells;
-	float cell = floor(fy);
-	vec2 lp = vec2(vUv.x, fract(fy));
-	float tick = floor(uTime * (1.5 + hash(vSeed * 13.1) * 5.0) + hash(cell * 3.7 + vSeed) * 9.0);
-	float g = floor(hash(vSeed * 31.7 + cell * 7.13 + tick * 1.37) * uGlyphs);
-	vec2 c = vec2(mod(g, uCols), floor(g / uCols));
-	vec2 auv = vec2((c.x + lp.x) / uCols, 1.0 - (c.y + 1.0 - lp.y) / uCols);
-	float a = texture2D(uAtlas, auv).a;
-	float k = (cells - cell) / cells;
-	vec3 tint = mix(vec3(0.19, 0.86, 0.38), vec3(0.2, 0.8, 0.9), step(0.8, hash(vSeed * 5.3)));
-	vec3 col = tint * k * k * 1.5;
-	if (cell < 1.0) col = vec3(0.85, 1.7, 1.0) * 1.7;
-	float fog = exp(-vDist * 0.022);
-	gl_FragColor = vec4(col * a * fog * vFade * uBright, 1.0);
 }`;
 
 // ---------------------------------------------------------------- 배경 산
@@ -409,30 +360,6 @@ function drawPanel(p: Panel, portrait: boolean): void {
 	p.tex.needsUpdate = true;
 }
 
-function makeAtlas(): THREE.CanvasTexture {
-	const cell = 64;
-	const cv = document.createElement('canvas');
-	cv.width = cv.height = cell * ATLAS_COLS;
-	const tex = new THREE.CanvasTexture(cv);
-	const draw = () => {
-		const c = cv.getContext('2d')!;
-		c.clearRect(0, 0, cv.width, cv.height);
-		c.fillStyle = '#fff';
-		c.font = `48px ${FONT}`;
-		c.textAlign = 'center';
-		c.textBaseline = 'middle';
-		[...GLYPHS].forEach((g, i) => {
-			const x = (i % ATLAS_COLS) * cell + cell / 2;
-			const y = Math.floor(i / ATLAS_COLS) * cell + cell / 2 + 2;
-			c.fillText(g, x, y);
-		});
-		tex.needsUpdate = true;
-	};
-	draw();
-	tex.userData.redraw = draw;
-	return tex;
-}
-
 // ---------------------------------------------------------------- 장면
 export class CyberScene {
 	readonly scene = new THREE.Scene();
@@ -441,15 +368,12 @@ export class CyberScene {
 	private composer: EffectComposer | null = null;
 	private bloom: BloomEffect | null = null;
 	private ca: ChromaticAberrationEffect | null = null;
-	private rain: THREE.InstancedMesh;
-	private rainMat: THREE.ShaderMaterial;
 	private gridMat: THREE.ShaderMaterial;
 	private towerMat: THREE.ShaderMaterial;
 	private streaks: THREE.LineSegments;
 	private sky: THREE.Mesh;
 	private sunMat: THREE.ShaderMaterial;
 	private portal: THREE.Mesh;
-	private atlas: THREE.CanvasTexture;
 	private portrait: boolean;
 	private PW = 4;
 	private PH = 3;
@@ -458,7 +382,6 @@ export class CyberScene {
 	private warp = 0;
 	private sinceEnter = 0;
 	private length: number;
-	private rainCount: number;
 	private camPos = new THREE.Vector3();
 
 	constructor(
@@ -480,6 +403,7 @@ export class CyberScene {
 		this.sky = new THREE.Mesh(
 			new THREE.SphereGeometry(300, 32, 16),
 			new THREE.ShaderMaterial({
+				uniforms: { uTime: { value: 0 } },
 				vertexShader: skyVert,
 				fragmentShader: skyFrag,
 				side: THREE.BackSide,
@@ -555,52 +479,6 @@ export class CyberScene {
 		eg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
 		s.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false })));
 
-		// --- 글자 비 (InstancedMesh + 자모/숫자 아틀라스) ---
-		this.atlas = makeAtlas();
-		this.rainCount = 0;
-		const maxRain = 330 + postDocs.length * 12;
-		const rg = new THREE.PlaneGeometry(0.9, 16.2);
-		const speed = new Float32Array(maxRain);
-		const seed = new Float32Array(maxRain);
-		const phase = new Float32Array(maxRain);
-		this.rainMat = new THREE.ShaderMaterial({
-			uniforms: {
-				uAtlas: { value: this.atlas },
-				uTime: { value: 0 },
-				uCam: { value: new THREE.Vector3() },
-				uSafeA: { value: new THREE.Vector2() },
-				uSafeB: { value: new THREE.Vector2() },
-				uSafeR: { value: 3.2 },
-				uWarp: { value: 0 },
-				uGlyphs: { value: [...GLYPHS].length },
-				uCols: { value: ATLAS_COLS },
-				uBright: { value: 1 }
-			},
-			vertexShader: rainVert,
-			fragmentShader: rainFrag,
-			transparent: true,
-			depthWrite: false,
-			blending: THREE.AdditiveBlending,
-			side: THREE.DoubleSide
-		});
-		this.rain = new THREE.InstancedMesh(rg, this.rainMat, maxRain);
-		for (let i = 0; i < maxRain; i++) {
-			const back = i % 3 === 0;
-			const x = back ? (Math.random() * 2 - 1) * 12 : (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 34);
-			const z = back ? -L - Math.random() * 40 : 14 - Math.random() * (L + 6);
-			m4.makeTranslation(x, 0, z);
-			this.rain.setMatrixAt(i, m4);
-			speed[i] = 5 + Math.random() * 8;
-			seed[i] = Math.random() * 100;
-			phase[i] = Math.random() * 56;
-		}
-		rg.setAttribute('aSpeed', new THREE.InstancedBufferAttribute(speed, 1));
-		rg.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
-		rg.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1));
-		this.rain.frustumCulled = false;
-		s.add(this.rain);
-		this.setRainDensity();
-
 		// --- 워프: 화면 포털과 속도선 ---
 		this.portal = new THREE.Mesh(
 			new THREE.PlaneGeometry(60, 40),
@@ -640,14 +518,11 @@ export class CyberScene {
 		this.buildPanels();
 		this.setupComposer();
 
-		// 폰트가 늦게 오면 아틀라스와 패널을 다시 그린다
+		// 폰트가 늦게 오면 패널을 다시 그린다
 		if (document.fonts?.load) {
 			void document.fonts
-				.load(`32px Galmuri11`, '가ㄱ1')
-				.then(() => {
-					(this.atlas.userData.redraw as () => void)();
-					this.redrawPanels();
-				})
+				.load(`32px Galmuri11`, '가1')
+				.then(() => this.redrawPanels())
 				.catch(() => {});
 		}
 	}
@@ -806,16 +681,9 @@ export class CyberScene {
 		this.composer = composer;
 	}
 
-	private setRainDensity() {
-		const max = this.rain.instanceMatrix.count;
-		this.rainCount = this.lite ? Math.round(max / 3) : max;
-		this.rain.count = this.rainCount;
-	}
-
 	setLite(on: boolean): void {
 		if (this.lite === on) return;
 		this.lite = on;
-		this.setRainDensity();
 		this.setupComposer();
 	}
 
@@ -909,20 +777,10 @@ export class CyberScene {
 		(this.gridMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
 		this.gridMat.uniforms.uPulseZ.value = 14 - ((t * 9) % (this.length + 40));
 		this.sky.position.copy(cam);
+		((this.sky.material as THREE.ShaderMaterial).uniforms.uTime as { value: number }).value = t;
 		this.sunMat.uniforms.uTime.value = t;
 		this.towerMat.uniforms.uTime.value = t;
 		(this.towerMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
-
-		const ru = this.rainMat.uniforms;
-		ru.uTime.value = t;
-		(ru.uCam.value as THREE.Vector3).copy(cam);
-		ru.uWarp.value = this.warp;
-		const fp = this.focusKey ? this.panels.get(this.focusKey) : null;
-		const safeB = ru.uSafeB.value as THREE.Vector2;
-		(ru.uSafeA.value as THREE.Vector2).set(cam.x, cam.z);
-		if (fp) safeB.set(fp.center.x, fp.center.z);
-		else safeB.set(cam.x, cam.z - 1);
-		ru.uSafeR.value = this.PW / 2 + 1.2;
 
 		for (const p of this.panels.values()) {
 			if (p.reveal < 1 && this.sinceEnter > p.delay) p.reveal = Math.min(1, p.reveal + dt / 0.55);
