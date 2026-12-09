@@ -228,7 +228,8 @@ export async function boot(canvas: HTMLCanvasElement, path: string): Promise<voi
 			app.loading = false;
 			e.start();
 			await e.warpTo(t.key!, WARP_MS);
-			void ensureRoom();
+			// 뒤로 나올 때 모니터가 바로 보이도록 책상을 미리 불러 두고 화면을 켜 둔다
+			void ensureRoom().then(() => engine?.room.powerOn(true));
 		}
 		shown = t;
 	} catch (err) {
@@ -385,6 +386,13 @@ async function cyberToScreen(e: Engine) {
 	app.cur = null;
 	app.mode = 'screen';
 	focusCmd();
+	// 게시판이 모니터 안으로 줄어드는 동안 뒤에 모니터(책상)가 바로 보이도록 3D 를 즉시 책상으로 바꾼다
+	if (app.roomReady) {
+		e.setActive('room');
+		e.snapZoom();
+		e.room.setScreenBlank(1);
+		e.renderOnce();
+	}
 	await wait(520);
 	if (app.mode !== 'screen') return;
 	if (!app.roomReady) {
