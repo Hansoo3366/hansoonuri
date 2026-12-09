@@ -69,18 +69,63 @@ float line(vec2 p, float size){
 	vec2 g = abs(fract(p / size - 0.5) - 0.5) / fwidth(p / size);
 	return 1.0 - min(min(g.x, g.y), 1.0);
 }
+float lineDist(vec2 p, float size){
+	vec2 g = abs(fract(p / size - 0.5) - 0.5) / fwidth(p / size);
+	return min(g.x, g.y);
+}
 void main(){
 	vec2 p = vWorld.xz;
 	float minor = line(p, 2.0);
-	float major = line(p, 10.0);
-	float dist = length(vWorld - uCam);
-	float fade = exp(-dist * 0.028);
-	vec3 col = vec3(0.14, 0.2, 0.78) * minor * 1.15 + vec3(0.33, 1.0, 1.0) * major * 1.9;
+	float dMajor = lineDist(p, 10.0);
+	float major = 1.0 - min(dMajor, 1.0);
+	float dist = length(vWorld.xz - uCam.xz);
+	float fade = exp(-dist * 0.016);
+	float near = exp(-dist * 0.05);
+	// 트론/신스웨이브: 보라 잔선 + 시안 굵은 선, 굵은 선 둘레로 빛이 번진다
+	vec3 col = vec3(0.5, 0.1, 0.95) * minor * 1.25;
+	col += vec3(0.3, 1.0, 1.0) * (major * 2.6 + exp(-dMajor * 0.45) * 0.55 * near);
 	// 바닥을 따라 흐르는 빛의 띠
 	float pulse = exp(-abs(vWorld.z - uPulseZ) * 0.9) * (minor + major);
 	col += vec3(0.4, 1.2, 1.3) * pulse * 1.6;
-	col += vec3(0.0, 0.01, 0.04);
-	gl_FragColor = vec4(col * fade, 1.0);
+	col += vec3(0.01, 0.0, 0.05);
+	// 멀어질수록 지평선의 보랏빛 안개로 녹아든다
+	vec3 haze = vec3(0.2, 0.035, 0.24);
+	gl_FragColor = vec4(mix(haze, col, fade), 1.0);
+}`;
+
+const skyVert = /* glsl */ `
+varying vec3 vDir;
+void main(){ vec4 w = modelMatrix * vec4(position,1.0); vDir = w.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const skyFrag = /* glsl */ `
+varying vec3 vDir;
+void main(){
+	float y = normalize(vDir).y;
+	vec3 top = vec3(0.003, 0.003, 0.018);
+	vec3 mid = vec3(0.07, 0.012, 0.16);
+	vec3 hor = vec3(0.62, 0.1, 0.62);
+	vec3 col = mix(hor, mid, smoothstep(0.0, 0.07, y));
+	col = mix(col, top, smoothstep(0.07, 0.5, y));
+	if (y < 0.0) col = mix(vec3(0.2, 0.035, 0.24), hor, smoothstep(-0.03, 0.0, y));
+	// 지평선 위 얇은 빛줄(블룸으로 번진다)
+	col += vec3(1.0, 0.3, 0.95) * 1.3 * exp(-abs(y) * 160.0);
+	gl_FragColor = vec4(col, 1.0);
+}`;
+
+const sunFrag = /* glsl */ `
+uniform float uTime;
+varying vec2 vUv;
+void main(){
+	vec2 p = vUv * 2.0 - 1.0;
+	float r = length(p);
+	if (r > 1.0) discard;
+	float y = vUv.y;
+	// 아래로 갈수록 두꺼워지며 천천히 내려가는 가로 틈
+	float band = fract(y * 9.0 + uTime * 0.12);
+	float gap = mix(0.0, 0.72, smoothstep(0.8, 0.12, y));
+	if (band < gap) discard;
+	vec3 col = mix(vec3(1.0, 0.12, 0.55), vec3(1.0, 0.86, 0.3), smoothstep(0.08, 0.92, y));
+	col *= 1.12 * mix(0.75, 1.0, smoothstep(1.0, 0.9, r));
+	gl_FragColor = vec4(col, 1.0);
 }`;
 
 const towerVert = /* glsl */ `
@@ -178,6 +223,51 @@ void main(){
 	float fog = exp(-vDist * 0.022);
 	gl_FragColor = vec4(col * a * fog * vFade * uBright, 1.0);
 }`;
+
+// ---------------------------------------------------------------- 배경 산
+/** 복도 양옆 먼 곳의 와이어프레임 산맥: 어두운 면 + 마젠타 선 */
+function makeRidge(side: number, L: number): THREE.Object3D[] {
+	const nx = 26;
+	const nz = 9;
+	const seed = side > 0 ? 3.7 : 9.1;
+	const pts: number[] = [];
+	for (let j = 0; j <= nz; j++) {
+		const tz = j / nz;
+		const z = -L - 45 - tz * 95;
+		for (let i = 0; i <= nx; i++) {
+			const tx = i / nx;
+			const x = side * (20 + tx * 150);
+			const n = 0.5 + 0.3 * Math.sin(x * 0.085 + seed) + 0.2 * Math.sin(x * 0.21 + z * 0.13 + seed * 2.3);
+			const env = THREE.MathUtils.smoothstep(tx, 0.0, 0.3) * (0.35 + 0.65 * Math.sin(Math.PI * tz));
+			const jitter = 0.8 + 0.4 * Math.abs(Math.sin(i * 12.9898 + j * 78.233 + seed));
+			pts.push(x, Math.max(0, n) * 24 * env * jitter, z);
+		}
+	}
+	const pos = new THREE.Float32BufferAttribute(pts, 3);
+	const tri: number[] = [];
+	const seg: number[] = [];
+	const at = (i: number, j: number) => j * (nx + 1) + i;
+	for (let j = 0; j <= nz; j++) {
+		for (let i = 0; i <= nx; i++) {
+			if (i < nx) seg.push(at(i, j), at(i + 1, j));
+			if (j < nz) seg.push(at(i, j), at(i, j + 1));
+			if (i < nx && j < nz) tri.push(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+		}
+	}
+	const fillGeo = new THREE.BufferGeometry();
+	fillGeo.setAttribute('position', pos);
+	fillGeo.setIndex(tri);
+	const fillMat = new THREE.MeshBasicMaterial({ color: 0x07010f, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
+	const fill = new THREE.Mesh(fillGeo, fillMat);
+	fill.renderOrder = -2;
+	const wireGeo = new THREE.BufferGeometry();
+	wireGeo.setAttribute('position', pos);
+	wireGeo.setIndex(seg);
+	const wireMat = new THREE.LineBasicMaterial({ color: HDR(0xff3cf0, 1.15), depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+	const wire = new THREE.LineSegments(wireGeo, wireMat);
+	wire.renderOrder = -1;
+	return [fill, wire];
+}
 
 // ---------------------------------------------------------------- 캔버스 그리기
 function wrap(c: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -356,6 +446,8 @@ export class CyberScene {
 	private gridMat: THREE.ShaderMaterial;
 	private towerMat: THREE.ShaderMaterial;
 	private streaks: THREE.LineSegments;
+	private sky: THREE.Mesh;
+	private sunMat: THREE.ShaderMaterial;
 	private portal: THREE.Mesh;
 	private atlas: THREE.CanvasTexture;
 	private portrait: boolean;
@@ -379,9 +471,38 @@ export class CyberScene {
 		if (this.portrait) this.setPortraitDims();
 		const s = this.scene;
 		s.background = new THREE.Color(0x02020a);
-		s.fog = new THREE.FogExp2(0x02020a, 0.02);
+		s.fog = new THREE.FogExp2(0x0c0318, 0.02);
 		this.length = 10 + postDocs.length * 9 + 16;
 		const L = this.length;
+
+		// --- 배경: 보랏빛 지평선 하늘 · 줄무늬 해 · 와이어프레임 산 (트론 · 신스웨이브 풍) ---
+		// 먼 배경은 깊이 정밀도가 낮아 깊이 검사 없이 가장 먼저 그리고, 나머지가 그 위를 덮는다.
+		this.sky = new THREE.Mesh(
+			new THREE.SphereGeometry(300, 32, 16),
+			new THREE.ShaderMaterial({
+				vertexShader: skyVert,
+				fragmentShader: skyFrag,
+				side: THREE.BackSide,
+				depthTest: false,
+				depthWrite: false
+			})
+		);
+		this.sky.renderOrder = -4;
+		this.sky.frustumCulled = false;
+		s.add(this.sky);
+		const R = 26;
+		this.sunMat = new THREE.ShaderMaterial({
+			uniforms: { uTime: { value: 0 } },
+			vertexShader: panelVert,
+			fragmentShader: sunFrag,
+			depthTest: false,
+			depthWrite: false
+		});
+		const sun = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2), this.sunMat);
+		sun.position.set(0, R * 0.52, -L - 150);
+		sun.renderOrder = -3;
+		s.add(sun);
+		for (const side of [-1, 1]) s.add(...makeRidge(side, L));
 
 		// --- 네온 격자 바닥 ---
 		this.gridMat = new THREE.ShaderMaterial({
@@ -410,15 +531,17 @@ export class CyberScene {
 		const v = new THREE.Vector3();
 		const cA = HDR(0x2a3cd0, 1.3);
 		const cB = HDR(0x2ad0d0, 2.2);
+		const cC = HDR(0xd040e0, 1.5);
 		for (let i = 0; i < towerCount; i++) {
 			const far = i % 4 === 0;
-			const x = far ? (Math.random() * 2 - 1) * 44 : (Math.random() < 0.5 ? -1 : 1) * (15 + Math.random() * 32);
+			// 먼 타워는 복도 끝의 해를 가리지 않도록 가운데를 비운다
+			const x = (Math.random() < 0.5 ? -1 : 1) * (far ? 13 + Math.random() * 34 : 15 + Math.random() * 32);
 			const z = far ? -L - 8 - Math.random() * 46 : 14 - Math.random() * (L + 10);
 			const w = 1 + Math.random() * 3;
 			const h = 3 + Math.random() * (far ? 26 : 16);
 			m4.compose(new THREE.Vector3(x, h / 2, z), new THREE.Quaternion(), new THREE.Vector3(w, h, w));
 			towers.setMatrixAt(i, m4);
-			const col = i % 5 === 0 ? cB : cA;
+			const col = i % 5 === 0 ? cB : i % 3 === 0 ? cC : cA;
 			for (let k = 0; k < ePos.count; k++) {
 				v.fromBufferAttribute(ePos, k).applyMatrix4(m4);
 				lines.push(v.x, v.y, v.z);
@@ -785,6 +908,8 @@ export class CyberScene {
 		this.gridMat.uniforms.uTime.value = t;
 		(this.gridMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
 		this.gridMat.uniforms.uPulseZ.value = 14 - ((t * 9) % (this.length + 40));
+		this.sky.position.copy(cam);
+		this.sunMat.uniforms.uTime.value = t;
 		this.towerMat.uniforms.uTime.value = t;
 		(this.towerMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
 
