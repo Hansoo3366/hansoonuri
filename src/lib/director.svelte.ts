@@ -140,6 +140,7 @@ function pokeProp(key: PropKey) {
 	const eggs = engine?.room.eggs;
 	if (!eggs || app.mode !== 'room' || app.busy) return;
 	synth.unlock();
+	const wasPartying = eggs.partying;
 	if (!eggs.poke(key)) return;
 	if (key === 'lamp') synth.click();
 	else if (key === 'turbo') synth.fan(eggs.turboOn);
@@ -148,8 +149,18 @@ function pokeProp(key: PropKey) {
 	else if (key === 'floppy') synth.disk();
 	else if (key === 'keyboard') {
 		stopParty?.();
-		stopParty = synth.party();
+		stopParty = wasPartying ? null : synth.party();
 	}
+}
+
+/** 책상에서 Esc: 춤판이 있으면 멈춘다. 멈췄으면 true */
+export function stopDance(): boolean {
+	const eggs = engine?.room.eggs;
+	if (app.mode !== 'room' || !eggs?.partying) return false;
+	stopParty?.();
+	stopParty = null;
+	eggs.stopParty();
+	return true;
 }
 
 function endParty() {

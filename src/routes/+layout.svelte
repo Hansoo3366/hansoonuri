@@ -12,6 +12,7 @@
 		shutdown,
 		skipToBoard,
 		skipTransition,
+		stopDance,
 		sync,
 		targetOf,
 		textMode
@@ -60,6 +61,7 @@
 				app.reader = false;
 				return;
 			}
+			if (stopDance()) return;
 			back();
 			return;
 		}

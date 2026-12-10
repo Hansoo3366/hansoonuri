@@ -230,11 +230,20 @@ export class RoomEggs {
 				this.diskAnim = { t: 0, dur: 2.2 };
 				return true;
 			case 'keyboard':
-				if (this.partyT >= 0) return false;
+				// 춤추는 중에 다시 누르면 멈춘다
+				if (this.partyT >= 0) {
+					this.stopParty();
+					return true;
+				}
 				this.partyT = 0;
 				this.stage.visible = true;
 				return true;
 		}
+	}
+
+	/** 춤판을 끝낸다(캐릭터가 쏙 들어간다) */
+	stopParty(): void {
+		if (this.partyT >= 0) this.partyT = Math.max(this.partyT, PARTY_SEC - 0.4);
 	}
 
 	get turboOn(): boolean {
