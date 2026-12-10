@@ -560,6 +560,7 @@ function onVisibility() {
 
 export function setReader(on: boolean): void {
 	app.reader = on;
+	engine?.setDock(!on);
 	if (!engine || !app.gl || app.mode !== 'cyber') return;
 	// 리더가 화면을 덮는 동안에는 3D 를 멈춘다
 	if (on) engine.stop();

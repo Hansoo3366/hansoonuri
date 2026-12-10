@@ -23,8 +23,19 @@ export interface Post {
 	role: string;
 	tools: string[];
 	result: string;
+	/** 자세한 글(읽기 창에만): 왜 만들었나 · 한 일 · 고민한 점 · 결과 더 */
+	background?: string;
+	did?: string[];
+	decisions?: string[];
+	results?: string[];
 	links: LinkItem[];
 	images: (ImageItem | string)[];
+}
+/** 읽기 창에만 나오는 소제목 단락 */
+export interface DocSection {
+	title: string;
+	text?: string;
+	items?: string[];
 }
 export interface Portfolio {
 	site: {
@@ -65,7 +76,10 @@ export interface Doc {
 	where: string;
 	title: string;
 	meta: string;
+	/** 짧은 요약 줄(3D 패널 · 읽기 창 위쪽) */
 	lines: [string, string][];
+	/** 자세한 단락(읽기 창 · llms.txt) */
+	sections?: DocSection[];
 	links: LinkItem[];
 	images: ImageItem[];
 	/** 메타 description 용 한 줄 요약 */
@@ -95,12 +109,26 @@ function postDoc(p: Post): Doc {
 		where: `작업실 #${p.no}`,
 		title: p.title,
 		meta: `올린이 ${profile.nick} · ${p.period} · ${p.category}`,
-		lines: [
-			['요약', p.summary],
-			['역할', p.role],
-			['도구', p.tools.join(', ')],
-			['결과', p.result]
-		],
+		lines: p.did?.length
+			? [
+					['요약', p.summary],
+					['역할', p.role],
+					['도구', p.tools.join(', ')]
+				]
+			: [
+					['요약', p.summary],
+					['역할', p.role],
+					['도구', p.tools.join(', ')],
+					['결과', p.result]
+				],
+		sections: p.did?.length
+			? [
+					...(p.background ? [{ title: '왜 만들었나', text: p.background }] : []),
+					{ title: '한 일', items: p.did },
+					...(p.decisions?.length ? [{ title: '고민한 점', items: p.decisions }] : []),
+					{ title: '결과', items: [p.result, ...(p.results ?? [])] }
+				]
+			: undefined,
 		links: p.links ?? [],
 		images: normImages(p.images, p.title),
 		description: p.summary

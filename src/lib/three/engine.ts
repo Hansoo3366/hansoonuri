@@ -71,6 +71,10 @@ export class Engine {
 	private clock0 = performance.now();
 	private w = 1;
 	private h = 1;
+	/** 사이버 공간 오른쪽 읽기 창이 차지하는 폭(px). 그 절반만큼 화면을 왼쪽으로 밀어 패널이 가려지지 않게 한다 */
+	private dockOn = true;
+	private dockCur = 0;
+	private dockCurY = 0;
 	private dprMax: number;
 	private hoverKind: HitKind | null = null;
 	private hoverKey: string | null = null;
@@ -158,9 +162,48 @@ export class Engine {
 		const dt = Math.min(0.05, (now - this.prev) / 1000);
 		this.prev = now;
 		this.stepTween(now);
+		this.stepDock(dt);
 		this.render(dt, (now - this.clock0) / 1000);
 		this.watchFps(now);
 	};
+
+	/** 읽기 창 폭: CSS .reader-wrap.dock 과 같은 식(폭 min(520px, 42vw) + 오른쪽 여백 84px) */
+	private dockPx(): number {
+		// 세로 화면은 아래쪽에 붙으므로 옆으로 밀지 않는다
+		const wide = this.w / this.h >= 0.85;
+		return this.dockOn && wide && this.active === 'cyber' ? Math.min(520, this.w * 0.42) + 84 : 0;
+	}
+
+	/** 세로 화면: 읽기 창이 아래 절반(48%~)을 덮으므로 패널이 위쪽 절반 가운데 오도록 올린다 */
+	private dockPy(): number {
+		const tall = this.w / this.h < 0.85;
+		return this.dockOn && tall && this.active === 'cyber' ? this.h * 0.27 : 0;
+	}
+
+	/** 읽기 창 자리를 켜고 끈다(패널 거리 계산에도 반영) */
+	setDock(on: boolean): void {
+		this.dockOn = on;
+		this.cyber?.setDockFrac(this.w ? this.dockPx() / this.w : 0, this.dockPy() > 0);
+		// 서 있던 자리도 새 폭에 맞춰 다시 잡는다('글만 보기'를 끄고 켤 때)
+		if (this.active === 'cyber' && this.cyber && this.restKey && !this.tween) {
+			this.snap(this.cyber.viewPose(this.restKey, this.aspect));
+		}
+	}
+
+	private stepDock(dt: number) {
+		const tx = this.dockPx();
+		const ty = this.dockPy();
+		if (this.dockCur === tx && this.dockCurY === ty) return;
+		const ease = Math.min(1, dt * 4);
+		this.dockCur = Math.abs(tx - this.dockCur) < 0.5 ? tx : this.dockCur + (tx - this.dockCur) * ease;
+		this.dockCurY = Math.abs(ty - this.dockCurY) < 0.5 ? ty : this.dockCurY + (ty - this.dockCurY) * ease;
+		this.applyDock();
+	}
+
+	private applyDock() {
+		if (this.dockCur < 0.5 && this.dockCurY < 0.5) this.camera.clearViewOffset();
+		else this.camera.setViewOffset(this.w, this.h, this.dockCur / 2, this.dockCurY, this.w, this.h);
+	}
 
 	private watchFps(now: number) {
 		this.fpsFrames++;
@@ -181,8 +224,10 @@ export class Engine {
 		if (!this.tween && this.rest && !this.reduceParallax) {
 			// 마우스 미세 시점 추종
 			this.par.lerp(this.mouse, Math.min(1, dt * 3));
-			const a = this.active === 'room' ? (this.restKind === 'zoom' ? 0.006 : 0.05) : 0.25;
-			const bob = this.active === 'cyber' ? Math.sin(t * 0.7) * 0.03 : 0;
+			// 사이버 공간은 읽는 곳이라 시점 흔들림을 작게
+			const a = this.active === 'room' ? (this.restKind === 'zoom' ? 0.006 : 0.05) : 0.015;
+			const bob = 0;
+			void t;
 			const right = new THREE.Vector3().subVectors(this.rest.pos, this.rest.look);
 			const side = new THREE.Vector3(0, 1, 0).cross(right).normalize();
 			this.camera.position
@@ -301,6 +346,11 @@ export class Engine {
 	setActive(key: SceneKey): void {
 		this.active = key;
 		if (key === 'cyber') this.renderer.toneMapping = THREE.NoToneMapping;
+		// 읽기 창 자리는 사이버 공간에서만, 장면이 바뀔 때는 바로(미끄러지지 않게) 맞춘다
+		this.cyber?.setDockFrac(this.w ? this.dockPx() / this.w : 0, this.dockPy() > 0);
+		this.dockCur = this.dockPx();
+		this.dockCurY = this.dockPy();
+		this.applyDock();
 	}
 
 	snapRoom(): void {
@@ -419,6 +469,10 @@ export class Engine {
 		this.renderer.setSize(w, h, false);
 		this.camera.aspect = w / h;
 		this.camera.updateProjectionMatrix();
+		this.cyber?.setDockFrac(this.dockPx() / w, this.dockPy() > 0);
+		this.dockCur = this.dockPx();
+		this.dockCurY = this.dockPy();
+		this.applyDock();
 		this.cyber?.setSize(w, h);
 		if (this.tween) return;
 		if (this.active === 'room' && this.room.ready) {

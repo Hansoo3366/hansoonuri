@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { back, next, prev, setReader } from '#lib/director.svelte.ts';
+	import { back, next, prev } from '#lib/director.svelte.ts';
 	import { contact, docByKey, nextPost, prevPost } from '#lib/content.ts';
 	import CommandLine from './CommandLine.svelte';
 	import Icon from './Icon.svelte';
@@ -58,16 +58,6 @@
 			{#if doc?.kind === 'contact'}
 				<a href="mailto:{contact.email}">메일 쓰기</a>
 				<button type="button" onclick={() => copyText(contact.email)}>주소 복사</button>
-			{/if}
-			{#if app.gl}
-				<button
-					type="button"
-					class="ib"
-					aria-pressed={app.reader}
-					aria-label="텍스트로 보기"
-					title="텍스트로 보기"
-					onclick={() => setReader(!app.reader)}><Icon name="text" /></button
-				>
 			{/if}
 		</div>
 	</CommandLine>

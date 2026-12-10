@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { app } from '#lib/app.svelte.ts';
+	import { app, readerShown } from '#lib/app.svelte.ts';
 	import { back, next } from '#lib/director.svelte.ts';
 	import { contact, credits, nextPost, site, type Doc } from '#lib/content.ts';
 	import { copyText } from './copy';
@@ -8,7 +8,7 @@
 	let { doc }: { doc: Doc } = $props();
 	const nxt = $derived(doc.kind === 'post' ? nextPost(doc.key) : undefined);
 	/** 화면에 보일 때만 탭 순서에 넣는다(숨김 상태에서도 화면 낭독기는 읽는다) */
-	const shown = $derived(app.mode === 'cyber' && (!app.gl || app.reader));
+	const shown = $derived(readerShown());
 	const tab = $derived(shown || !app.booted ? 0 : -1);
 
 	function plain(e: MouseEvent) {
@@ -29,6 +29,18 @@
 		{/each}
 	</dl>
 
+	{#each doc.sections ?? [] as sec (sec.title)}
+		<section class="sec">
+			<h3>{sec.title}</h3>
+			{#if sec.text}<p>{sec.text}</p>{/if}
+			{#if sec.items?.length}
+				<ul>
+					{#each sec.items as it, i (i)}<li>{it}</li>{/each}
+				</ul>
+			{/if}
+		</section>
+	{/each}
+
 	{#if doc.kind === 'contact'}
 		<p class="actions">
 			<a href="mailto:{contact.email}" tabindex={tab}>메일 쓰기 ({contact.email})</a>
@@ -39,8 +51,13 @@
 	{#if doc.links.length}
 		<ul class="links">
 			{#each doc.links as l (l.url)}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- 외부 링크 -->
-				<li><a href={l.url} rel="noopener" target="_blank" tabindex={tab}>{l.label}</a></li>
+				<li>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- 외부 링크 -->
+					<a href={l.url} rel="noopener" target="_blank" tabindex={tab}
+						>{l.label} <span class="host">{l.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+						<span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a
+					>
+				</li>
 			{/each}
 		</ul>
 	{/if}

@@ -288,6 +288,38 @@ function wrap(c: CanvasRenderingContext2D, text: string, maxW: number): string[]
 	return out;
 }
 
+/** 작업실 글 패널: 내용은 읽기 창에 다 있으니 화면 캡처만 꽉 차게. 캡처가 없으면 번호 · 분류만 크게 */
+function drawPostCard(c: CanvasRenderingContext2D, p: Panel, W: number, H: number, hasImg: boolean) {
+	const d = p.doc;
+	if (hasImg && p.image) {
+		// cover: 패널 전체를 채우고 넘치는 쪽은 잘라낸다(세로로 넘치면 위쪽 기준)
+		const img = p.image;
+		const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+		const sw = W / s;
+		const sh = H / s;
+		c.drawImage(img, (img.naturalWidth - sw) / 2, 0, sw, sh, 0, 0, W, H);
+		c.strokeStyle = '#55ffff';
+		c.lineWidth = 6;
+		c.strokeRect(3, 3, W - 6, H - 6);
+		return;
+	}
+	c.fillStyle = '#0000a8';
+	c.fillRect(0, 0, W, H);
+	c.strokeStyle = '#d4d6ea';
+	c.lineWidth = 4;
+	c.strokeRect(8, 8, W - 16, H - 16);
+	c.strokeRect(18, 18, W - 36, H - 36);
+	c.textAlign = 'center';
+	c.textBaseline = 'middle';
+	c.fillStyle = '#ffff55';
+	c.font = `${Math.round(H * 0.3)}px ${FONT}`;
+	c.fillText(`#${d.key}`, W / 2, H * 0.44);
+	c.fillStyle = '#55ffff';
+	c.font = `${Math.round(H * 0.08)}px ${FONT}`;
+	c.fillText(d.meta.split(' · ').slice(1).join(' · '), W / 2, H * 0.72);
+	c.textAlign = 'left';
+}
+
 function drawPanel(p: Panel, portrait: boolean): void {
 	const cv = p.canvas;
 	const c = cv.getContext('2d')!;
@@ -309,13 +341,21 @@ function drawPanel(p: Panel, portrait: boolean): void {
 	c.font = `28px ${FONT}`;
 	c.textBaseline = 'middle';
 	c.fillText(`[■] ${d.where}`, pad - 18, 46);
-	if (site.sample && d.kind !== 'help') {
+	if (site.sample && d.kind !== 'help' && d.kind !== 'post') {
 		c.textAlign = 'right';
-		c.fillText(d.kind === 'post' ? '예시 글' : '예시', W - pad + 18, 46);
+		c.fillText('예시', W - pad + 18, 46);
 		c.textAlign = 'left';
 	}
 
 	const hasImg = !!(p.image && p.image.complete && p.image.naturalWidth);
+	// 작업실 글: 자세한 내용은 읽기 창에 있으니 패널에는 화면 캡처만
+	if (d.kind === 'post' && d.sections) {
+		drawPostCard(c, p, W, H, hasImg);
+		c.fillStyle = 'rgba(0,0,0,.13)';
+		for (let s = 0; s < H; s += 4) c.fillRect(0, s, W, 1);
+		p.tex.needsUpdate = true;
+		return;
+	}
 	const imgArea = hasImg ? (portrait ? { w: W - pad * 2, h: H * 0.28 } : { w: W * 0.36, h: 0 }) : null;
 	const textW = W - pad * 2 - (imgArea && !portrait ? imgArea.w + 24 : 0);
 	const bottom = H - pad - 40 - (imgArea && portrait ? imgArea.h + 16 : 0);
@@ -418,6 +458,9 @@ export class CyberScene {
 	private PH = 3;
 	private CY = 2.6;
 	private focusKey: string | null = null;
+	/** 오른쪽 읽기 창이 덮는 화면 비율(0~1). 패널은 남은 왼쪽에 맞춰 놓는다 */
+	private dockFrac = 0;
+	private dockBottom = false;
 	private warp = 0;
 	private sinceEnter = 0;
 	private length: number;
@@ -583,7 +626,7 @@ export class CyberScene {
 		this.guide = makeGuide();
 		this.guide.group.position.copy(this.guidePos);
 		s.add(this.guide.group);
-		const kinds: CritterKind[] = ['floppy', 'cat', 'floppy', 'cat', 'floppy', 'cat'];
+		const kinds: CritterKind[] = ['floppy', 'cat'];
 		kinds.forEach((kind, i) => {
 			const obj = makeCritter(kind);
 			s.add(obj);
@@ -765,7 +808,7 @@ export class CyberScene {
 			mipmapBlur: true,
 			luminanceThreshold: 1.0,
 			luminanceSmoothing: 0.03,
-			intensity: 1.5,
+			intensity: 0.9,
 			radius: 0.72,
 			levels: 8
 		});
@@ -815,14 +858,20 @@ export class CyberScene {
 		const p = this.panels.get(key) ?? [...this.panels.values()][0];
 		const tan = Math.tan(THREE.MathUtils.degToRad(CYBER_FOV / 2));
 		const portrait = aspect < 0.85;
+		// 읽기 창이 오른쪽을 덮으면 남은 폭에 패널이 들어가도록 조금 물러선다
+		const fitAspect = portrait ? aspect : aspect * (1 - this.dockFrac);
 		const d =
-			Math.max(this.PH / 2 / tan, this.PW / 2 / (tan * aspect)) * (portrait ? 1.16 : 1.52);
-		const ang = p.ry - Math.sign(p.ry) * Math.min(Math.abs(p.ry), 0.12);
+			(this.dockBottom
+				? // 아래 읽기 창 위쪽(화면 높이의 약 44%)에 패널이 통째로 들어오게
+					Math.max(this.PH / 2 / tan / 0.4, this.PW / 2 / (tan * fitAspect) / 0.9)
+				: Math.max(this.PH / 2 / tan, this.PW / 2 / (tan * fitAspect)) *
+					(portrait ? 1.16 : this.dockFrac ? 1.68 : 1.52));
+		const ang = this.dockFrac || this.dockBottom ? p.ry : p.ry - Math.sign(p.ry) * Math.min(Math.abs(p.ry), 0.12);
 		const pos = p.center.clone().add(new THREE.Vector3(Math.sin(ang) * d, 0, Math.cos(ang) * d));
 		// 하단 명령줄 높이만큼 살짝 아래를 보고, 통로(가운데) 쪽으로 시선을 조금 돌려
 		// 멀리 있는 다른 패널이 화면 가장자리에 보이게 한다(클릭해서 이동).
 		const look = p.center.clone().add(new THREE.Vector3(0, -0.12, 0));
-		if (!portrait && Math.abs(p.center.x) > 0.5) {
+		if (!portrait && !this.dockFrac && Math.abs(p.center.x) > 0.5) {
 			const right = new THREE.Vector3(Math.cos(p.ry), 0, -Math.sin(p.ry));
 			const toward = Math.sign(-p.center.x) * Math.sign(right.x || 1);
 			look.addScaledVector(right, toward * this.PW * 0.2);
@@ -841,6 +890,12 @@ export class CyberScene {
 
 	focus(key: string): void {
 		this.focusKey = key;
+	}
+
+	/** f: 옆 읽기 창이 차지하는 가로 비율. bottom: 세로 화면에서 아래 읽기 창이 떠 있는지 */
+	setDockFrac(f: number, bottom = false): void {
+		this.dockFrac = this.portrait ? 0 : Math.max(0, Math.min(0.6, f));
+		this.dockBottom = bottom;
 	}
 
 	/** 진입 연출: 패널들이 위에서부터 차례로 그려진다 */
@@ -932,7 +987,7 @@ export class CyberScene {
 		this.camPos.copy(cam);
 		this.gridMat.uniforms.uTime.value = t;
 		(this.gridMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
-		this.gridMat.uniforms.uPulseZ.value = 14 - ((t * 9) % (this.length + 40));
+		this.gridMat.uniforms.uPulseZ.value = 14 - ((t * 3) % (this.length + 40));
 		this.sky.position.copy(cam);
 		((this.sky.material as THREE.ShaderMaterial).uniforms.uTime as { value: number }).value = t;
 		this.sunMat.uniforms.uTime.value = t;
@@ -947,12 +1002,12 @@ export class CyberScene {
 			p.mat.uniforms.uFocus.value = p.focus;
 			const hov = p.doc.key === this.hoverKey && p.doc.key !== this.focusKey;
 			p.hover += ((hov ? 1 : 0) - p.hover) * Math.min(1, dt * 10);
-			const k = 0.9 + 1.6 * p.focus + 0.25 * Math.sin(t * 2 + p.center.z);
+			const k = 0.9 + 1.4 * p.focus;
 			// 마우스가 올라가면 마젠타로 빛나며 살짝 커진다
 			if (p.doc.key === SECRET_KEY) p.frameMat.color.setRGB(2.2 * k * 0.6 + 1.2 * p.hover, 0.3, 2.1 * k * 0.6 + 0.6 * p.hover);
 			else p.frameMat.color.setRGB(0.33 * k + 1.9 * p.hover, 1.0 * k - 0.6 * p.hover, 1.0 * k + 0.6 * p.hover);
 			p.group.scale.setScalar(1 + 0.06 * p.hover);
-			p.group.position.y = p.center.y + Math.sin(t * 0.8 + p.center.x) * 0.04;
+			p.group.position.y = p.center.y;
 		}
 
 		this.updateCharacters(dt, t);

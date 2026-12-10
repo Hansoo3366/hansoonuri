@@ -3,7 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
-	import { app, isFramed } from '#lib/app.svelte.ts';
+	import { app, isFramed, readerDocked, readerShown } from '#lib/app.svelte.ts';
 	import {
 		back,
 		boot,
@@ -46,7 +46,8 @@
 	});
 
 	const framed = $derived(isFramed());
-	const readerOpen = $derived(app.mode === 'cyber' && (!app.gl || app.reader));
+	const readerOpen = $derived(readerShown());
+	const readerDock = $derived(readerDocked());
 
 	function onKey(e: KeyboardEvent) {
 		if (e.isComposing) return;
@@ -115,7 +116,7 @@
 
 		<Board />
 
-		<div class="reader-wrap" class:open={readerOpen}>
+		<div class="reader-wrap" class:open={readerOpen} class:dock={readerDock}>
 			{@render children()}
 		</div>
 		<Hud />

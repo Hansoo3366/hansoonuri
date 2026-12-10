@@ -75,3 +75,12 @@ export const app: AppState = $state({
 export function isFramed(): boolean {
 	return app.gl && app.roomReady && !app.portrait && app.rect.w > 0;
 }
+
+/** 사이버 공간에서 글 읽기 창이 보이는지: 3D 가 없거나 '글만 보기'면 가운데, 아니면 도착한 뒤 오른쪽에 붙는다 */
+export function readerShown(): boolean {
+	return app.mode === 'cyber' && (!app.gl || app.reader || (!app.busy && !!app.cur));
+}
+/** 오른쪽에 붙는 모양인지(3D 를 보면서 읽기) */
+export function readerDocked(): boolean {
+	return app.gl && !app.reader;
+}

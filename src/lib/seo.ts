@@ -121,7 +121,13 @@ export function llmsTxt(
 	board: { path: string; title: string; note: string; kind: 'article' | 'music' }[] = []
 ): string {
 	const line = (d: Doc) => `- [${d.title}](${abs(d.path)}): ${d.description}`;
-	const body = (d: Doc) => d.lines.map(([k, v]) => `  - ${k}: ${v}`).join('\n');
+	const body = (d: Doc) =>
+		[
+			...d.lines.map(([k, v]) => `  - ${k}: ${v}`),
+			...(d.sections ?? []).map(
+				(x) => `  - ${x.title}: ${[x.text, ...(x.items ?? [])].filter(Boolean).join(' / ')}`
+			)
+		].join('\n');
 	return [
 		`# ${site.name} (${site.nameEn})`,
 		'',

@@ -1117,6 +1117,66 @@ html.nogl .loader {
 	align-items: flex-start;
 	pointer-events: none;
 }
+/* 3D 를 보면서 읽기: 오른쪽에 붙는 읽기 창(폭은 engine.dockPx 와 같은 식) */
+.reader-wrap.open.dock {
+	inset: max(56px, 7%) 84px 96px auto;
+	width: min(520px, 42vw);
+	justify-content: stretch;
+	animation: dock-in 0.4s ease-out;
+}
+.reader-wrap.open.dock .flat {
+	max-width: none;
+	background: rgba(0, 0, 120, 0.98);
+}
+/* 3D 패널에 캡처가 크게 나오므로 옆 읽기 창에서는 그림을 빼고 글만 */
+.reader-wrap.dock .flat figure {
+	display: none;
+}
+.flat .links .host {
+	color: var(--dim);
+}
+@keyframes dock-in {
+	from {
+		opacity: 0;
+		transform: translateX(14px);
+	}
+}
+/* 세로 화면: 아래쪽 절반에 붙는다 */
+@media (max-aspect-ratio: 85/100) {
+	.reader-wrap.open.dock {
+		inset: 48% 8px 132px;
+		width: auto;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.reader-wrap.open.dock {
+		animation: none;
+	}
+}
+.flat .sec h3 {
+	margin: 16px 0 6px;
+	font-weight: 400;
+	font-size: inherit;
+	color: var(--hi);
+}
+.flat .sec h3::before {
+	content: '■ ';
+	color: var(--cyan);
+}
+.flat .sec p {
+	margin: 0;
+}
+.flat .sec ul {
+	margin: 0;
+	padding-left: 2.2ch;
+}
+.flat .sec li {
+	margin: 3px 0;
+}
+.flat .sec li::marker {
+	content: '- ';
+	color: var(--cyan);
+}
 .flat {
 	pointer-events: auto;
 	width: 100%;
