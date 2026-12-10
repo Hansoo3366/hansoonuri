@@ -1,17 +1,32 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { site } from '#lib/content.ts';
+	import { abs, indexable, jsonLd, origin } from '#lib/seo.ts';
 
-	let { title, description }: { title: string; description: string } = $props();
-	const base = site.url.replace(/\/+$/, '');
-	const canonical = $derived(base ? base + page.url.pathname : '');
-	const image = `${base}/og-image.png`;
+	let {
+		title,
+		description,
+		type = 'website',
+		schema
+	}: {
+		title: string;
+		description: string;
+		type?: 'website' | 'article' | 'profile';
+		schema?: Record<string, unknown>;
+	} = $props();
+	const canonical = $derived(origin ? abs(page.url.pathname) : '');
+	const image = abs('/og-image.png');
+	// JSON-LD 는 <svelte:head> 안에서 {@html} 로만 넣을 수 있다. jsonLd() 가 '<' 를 이스케이프한다.
+	const ld = $derived(schema ? `<script type="application/ld+json">${jsonLd(schema)}</` + 'script>' : '');
 </script>
 
 <svelte:head>
 	<title>{title}</title>
 	<meta name="description" content={description} />
-	<meta property="og:type" content="website" />
+	{#if !indexable}
+		<meta name="robots" content="noindex, nofollow" />
+	{/if}
+	<meta property="og:type" content={type} />
 	<meta property="og:site_name" content="{site.name} ({site.nameEn})" />
 	<meta property="og:title" content={title} />
 	<meta property="og:description" content={description} />
@@ -28,4 +43,7 @@
 	<meta name="twitter:title" content={title} />
 	<meta name="twitter:description" content={description} />
 	<meta name="twitter:image" content={image} />
+	<link rel="alternate" type="text/markdown" title="llms.txt" href="/llms.txt" />
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html ld}
 </svelte:head>

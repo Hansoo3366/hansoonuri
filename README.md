@@ -52,7 +52,7 @@ WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면
 
 ## 내용 고치기: `content/portfolio.json`
 
-게시판 목록, 3D 패널, 정적 HTML, `<title>`·OG 태그가 전부 이 파일 하나에서 나온다. 코드 수정 없이 이 파일만 고치면 된다.
+게시판 목록, 3D 패널, 정적 HTML, `<title>`·OG 태그 · 구조화 데이터(JSON-LD) · `sitemap.xml` · `robots.txt` · `llms.txt`가 전부 이 파일 하나에서 나온다. 코드 수정 없이 이 파일만 고치면 된다.
 
 ### `site`
 
@@ -62,8 +62,8 @@ WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면
 | `description` | 검색·공유 미리보기 설명 |
 | `dial` / `connect` | 접속 화면 문구 (`ATDT 01443`, `CONNECT …`) |
 | `welcome` / `boardName` | (현재 화면에 쓰지 않음) / 게시판 이름 |
-| `sample` / `notice` | `true`면 "예시" 표시와 노란 안내문을 보여 준다. **실제 내용으로 바꾼 뒤 `false`로** |
-| `url` | 배포 주소 (예: `https://example.com`). 넣으면 canonical·OG 이미지가 절대 주소가 된다 |
+| `sample` / `notice` | `true`면 "예시" 표시와 노란 안내문을 보여 주고, **검색 색인을 막는다**(`noindex` · robots.txt `Disallow`). **실제 내용으로 바꾼 뒤 `false`로** |
+| `url` | 배포 주소 (예: `https://example.com`). 넣으면 canonical · OG 이미지 · 구조화 데이터가 절대 주소가 되고 `sitemap.xml`이 채워진다 |
 | `pageSize` | 게시판 한 쪽에 보일 글 수 (넘치면 `F`/`B`로 쪽 넘김) |
 
 ### `profile` · `contact`
