@@ -1,6 +1,12 @@
 import { sitemapXml } from '#lib/seo.ts';
+import { allRowsSafe } from '#lib/server/db.ts';
 
-export const prerender = true;
+// 글방 · 음악감상실 글이 늘어나므로 요청 때 만든다(1시간 캐시)
+export const prerender = false;
 
-export const GET = () =>
-	new Response(sitemapXml(), { headers: { 'content-type': 'application/xml; charset=utf-8' } });
+export const GET = async () => {
+	const rows = await allRowsSafe();
+	return new Response(sitemapXml(rows.map((r) => `/board/${r.board}/${r.id}`)), {
+		headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=0, s-maxage=3600' }
+	});
+};

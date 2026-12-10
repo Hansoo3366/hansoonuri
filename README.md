@@ -95,6 +95,21 @@ WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면
 - 이미지는 `static/images/`에 넣고 `src`를 `/images/…`로. 3D 패널과 HTML 본문에 함께 나온다.
 - 글 수가 늘면 게시판 쪽 넘김과 사이버 공간 패널 배치가 자동으로 늘어난다 (12건으로 확인).
 
+## 글방 · 음악감상실 (시삽 글쓰기)
+
+작업실(`/bbs`)은 `content/portfolio.json`에서 나오고, **글방(`/board/article`) · 음악감상실(`/board/music`)** 은 Neon Postgres(Vercel 마켓플레이스, `DATABASE_URL`)에 저장한다. 표는 처음 쓸 때 저절로 만들어진다.
+
+1. 비밀번호 정하기(8자 이상): `vercel env add ADMIN_PASSWORD` (production · preview · development 모두), 로컬은 `.env.local`에 `ADMIN_PASSWORD=...` 한 줄
+2. 게시판 화면 명령줄에서 `LOGIN` → 비밀번호 → 로그인 30일 유지(`LOGOUT`으로 해제)
+3. 글방 · 음악감상실에서 `W` → 줄 편집기
+   - 글방: 제목 → 본문을 한 줄씩(빈 줄 = 문단) → `.` 만 입력해 끝 → `Y` 저장
+   - 음악감상실: 유튜브 주소 → 제목 → 가수 → 한마디 → `.` → `Y`
+   - `/d` 마지막 줄 지우기 · `/q` 취소
+4. 글을 읽다가 `D` → `Y` 로 지우기, `N` 다음 글, `P` 목록
+
+게시판 이동: 명령줄에 `작업실` · `글방` · `음악`(또는 `WORK` · `BLOG` · `MUSIC`), 위쪽 메뉴 클릭.
+음악감상실 플레이어는 재생을 누르기 전에는 유튜브에 아무 요청도 하지 않고(youtube-nocookie), 누르면 연결 → 버퍼링 화면 뒤에서 320×180 작은 플레이어로 받아 낮은 화질로 늘려 보여 준다.
+
 ## 에셋 다시 만들기
 
 | 명령 | 하는 일 |

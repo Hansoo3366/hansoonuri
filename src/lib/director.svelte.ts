@@ -14,7 +14,19 @@ import { synth } from './audio/synth';
 import type { Engine } from './three/engine';
 import type { PropKey } from './three/roomEggs';
 import { egg, eggInput, endEgg, SECRET_KEY, secretCommand } from './eggs.svelte';
-import { bbsHref, docHref, homeHref } from './paths';
+import { bbsHref, boardHref, boardPostHref, docHref, homeHref } from './paths';
+import type { BbsRow, BoardKey } from './boards';
+import {
+	askPassword,
+	cancelWrite,
+	deletePost,
+	logoutSysop,
+	passwordInput,
+	startWrite,
+	sysop,
+	writer,
+	writerInput
+} from './bbs.svelte';
 
 interface Target {
 	mode: Mode;
@@ -599,10 +611,125 @@ export function openKey(key: string): void {
 	} else navDeeper(docHref(d));
 }
 
+/** 지금 보고 있는 DB 게시판(글방 · 음악감상실)과 글 번호 */
+function boardAt(): { board: BoardKey; id: number | null } | null {
+	const r = page.route.id ?? '';
+	if (!r.startsWith('/board/')) return null;
+	const board = page.params.board as BoardKey;
+	return { board, id: page.params.id ? Number(page.params.id) : null };
+}
+
+const BOARD_WORDS: Record<string, 'work' | BoardKey> = {
+	work: 'work',
+	작업실: 'work',
+	blog: 'article',
+	write: 'article',
+	article: 'article',
+	글방: 'article',
+	music: 'music',
+	음악: 'music',
+	노래: 'music',
+	음악감상실: 'music'
+};
+
+/** 게시판 메뉴(작업실 · 글방 · 음악감상실) 사이 이동 */
+export function goBoard(to: 'work' | BoardKey) {
+	const href = to === 'work' ? bbsHref() : boardHref(to);
+	if (page.url.pathname === href) return;
+	if (boardAt()) navLateral(href);
+	else navDeeper(href);
+}
+
+/** 게시판 화면 전용 명령. 처리했으면 true */
+function boardCommand(v: string): boolean {
+	const word = BOARD_WORDS[v.replace(/^go\s+/, '')];
+	if (word) {
+		goBoard(word);
+		return true;
+	}
+	if (v === 'login') {
+		if (page.data.admin) say('이미 시삽으로 로그인했습니다.');
+		else {
+			askPassword();
+			say('비밀번호를 입력하세요. (빈칸으로 Enter: 취소)');
+		}
+		return true;
+	}
+	if (v === 'logout') {
+		void logoutSysop().then(say);
+		return true;
+	}
+	const at = boardAt();
+	if (!at) return false;
+	const admin = !!page.data.admin;
+	if (v === 'w') {
+		if (!admin) say('시삽만 글을 쓸 수 있습니다.');
+		else {
+			startWrite(at.board);
+			say('');
+		}
+		return true;
+	}
+	if (at.id === null && /^\d+$/.test(v)) {
+		const rows = (page.data.bbs as { rows?: BbsRow[] } | undefined)?.rows ?? [];
+		const n = Number(v);
+		if (rows.some((r) => r.id === n)) navDeeper(boardPostHref(at.board, n));
+		else say('없는 글 번호입니다.');
+		return true;
+	}
+	if (at.id !== null) {
+		const read = page.data.read as { older: number | null; newer: number | null } | undefined;
+		if (v === 'n') {
+			if (read?.older) navLateral(boardPostHref(at.board, read.older));
+			else say('마지막 글입니다.');
+			return true;
+		}
+		if (v === 'd' || v === 'del') {
+			if (!admin) say('시삽만 지울 수 있습니다.');
+			else {
+				sysop.confirmDelete = { board: at.board, id: at.id };
+				say(`${at.id}번 글을 지울까요? (Y/N)`);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+async function confirmDelete(input: string) {
+	const c = sysop.confirmDelete!;
+	sysop.confirmDelete = null;
+	if (!/^(y|ㅛ|네|예)$/i.test(input.trim())) {
+		say('지우지 않았습니다.');
+		return;
+	}
+	if (await deletePost(c.board, c.id)) {
+		say(`${c.id}번 글을 지웠습니다.`);
+		navLateral(boardHref(c.board));
+	} else say('지우지 못했습니다.');
+}
+
 export function back(): void {
 	if (app.busy) return;
 	if (egg.kind) {
 		endEgg();
+		return;
+	}
+	if (writer.board) {
+		cancelWrite();
+		say('글쓰기를 취소했습니다.');
+		return;
+	}
+	if (sysop.asking || sysop.confirmDelete) {
+		sysop.asking = false;
+		sysop.confirmDelete = null;
+		say('');
+		return;
+	}
+	const at = app.mode === 'screen' ? boardAt() : null;
+	if (at) {
+		// 게시판 안에서는 글쓰기 · 지우기 · 게시판 바꾸기로 기록이 섞이므로 브라우저 뒤로 가기 대신 위 단계로 바로 간다
+		void goto(at.id === null ? bbsHref() : boardHref(at.board), { replace: true, reset: false });
 		return;
 	}
 	if (app.mode === 'cyber' && app.secret) void leaveSecret();
@@ -649,7 +776,18 @@ export function pageMove(delta: number): void {
 }
 
 export function run(input: string): void {
-	if (app.mode === 'screen' && eggInput(input)) return;
+	if (app.mode === 'screen') {
+		if (sysop.asking) {
+			void passwordInput(input.trim()).then(say);
+			return;
+		}
+		if (sysop.confirmDelete) {
+			void confirmDelete(input);
+			return;
+		}
+		if (writerInput(input, (b, id) => navLateral(boardPostHref(b, id)))) return;
+		if (eggInput(input)) return;
+	}
 	const v = input.trim().toLowerCase();
 	if (!v) return;
 	const secret = secretCommand(v, app.mode === 'screen');
@@ -657,6 +795,7 @@ export function run(input: string): void {
 		say(secret);
 		return;
 	}
+	if (app.mode === 'screen' && boardCommand(v)) return;
 	if (v === 'p' || v === 'x') back();
 	else if (v === 'n') next();
 	else if (v === 'f' && pageCount > 1) pageMove(1);

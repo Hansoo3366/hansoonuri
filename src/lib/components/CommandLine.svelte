@@ -4,6 +4,7 @@
 	import { synth } from '#lib/audio/synth.ts';
 	import type { Mode } from '#lib/app.svelte.ts';
 	import { egg } from '#lib/eggs.svelte.ts';
+	import { inputLimit, promptLabel, sysop, writer } from '#lib/bbs.svelte.ts';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -12,6 +13,15 @@
 		hint = false,
 		children
 	}: { id: string; forMode: Mode; hint?: boolean; children?: Snippet } = $props();
+
+	const special = $derived(forMode === 'screen' ? promptLabel() : null);
+	const label = $derived(
+		special ?? (egg.kind === 'chat' ? '대화' : egg.kind === 'baseball' ? '숫자' : '선택')
+	);
+	const limit = $derived(
+		(forMode === 'screen' ? inputLimit() : null) ?? (egg.kind === 'chat' ? 60 : 20)
+	);
+	const wide = $derived(forMode === 'screen' && (egg.kind === 'chat' || !!writer.board || sysop.asking));
 	let input: HTMLInputElement | undefined = $state();
 	let value = $state('');
 
@@ -33,15 +43,15 @@
 
 <div class="cmdline">
 	<form onsubmit={submit} autocomplete="off">
-		<label for={id}>{egg.kind === 'chat' ? '대화' : egg.kind === 'baseball' ? '숫자' : '선택'} &gt;</label>
+		<label for={id}>{label} &gt;</label>
 		<input
 			{id}
 			bind:this={input}
 			bind:value
 			name="cmd"
-			type="text"
-			maxlength={egg.kind === 'chat' ? 60 : 6}
-			class:wide={egg.kind === 'chat'}
+			type={forMode === 'screen' && sysop.asking ? 'password' : 'text'}
+			maxlength={limit}
+			class:wide
 			inputmode="text"
 			autocapitalize="characters"
 			spellcheck="false"

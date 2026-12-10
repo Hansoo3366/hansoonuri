@@ -17,3 +17,7 @@ export function docHref(d: Doc) {
 			return resolve('/help');
 	}
 }
+
+export const boardHref = (board: 'article' | 'music') => resolve('/board/[board=board]', { board });
+export const boardPostHref = (board: 'article' | 'music', id: number) =>
+	resolve('/board/[board=board]/[id]', { board, id: String(id) });

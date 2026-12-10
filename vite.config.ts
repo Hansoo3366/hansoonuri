@@ -1,4 +1,4 @@
-import adapter from '@sveltejs/adapter-static';
+import adapter from '@sveltejs/adapter-vercel';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -30,8 +30,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// 백엔드 없는 정적 빌드: 모든 페이지를 프리렌더해 build/ 에 HTML 로 내보낸다.
-			adapter: adapter({ pages: 'build', assets: 'build', strict: true }),
+			// 대부분 페이지는 빌드 때 HTML 로 프리렌더하고, 글방 · 음악감상실(DB)만 Vercel 함수로 그린다(DB 와 같은 싱가포르).
+			adapter: adapter({ runtime: 'nodejs22.x', regions: ['sin1'] }),
 			prerender: { handleHttpError: 'fail' }
 		})
 	],

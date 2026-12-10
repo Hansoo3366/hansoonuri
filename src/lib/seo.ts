@@ -15,7 +15,7 @@ export const indexable = !site.sample;
 export const abs = (path: string): string => origin + (path === '/' ? '/' : path);
 
 /** 사이트에 있는 모든 페이지 경로 */
-export const sitePaths: string[] = ['/', '/bbs', ...allDocs.map((d) => d.path)];
+export const sitePaths: string[] = ['/', '/bbs', '/board/article', '/board/music', ...allDocs.map((d) => d.path)];
 
 type Json = Record<string, unknown>;
 
@@ -103,8 +103,11 @@ export function schemaFor(kind: 'home' | 'bbs' | Doc): Json {
 /** <script> 안에 넣어도 안전한 JSON 문자열 */
 export const jsonLd = (data: Json): string => JSON.stringify(data).replace(/</g, '\\u003c');
 
-export function sitemapXml(): string {
-	const urls = origin ? sitePaths.map((p) => `\t<url><loc>${abs(p)}</loc></url>`).join('\n') : '';
+/** extra: DB 게시판 글 주소(/board/article/3 …) */
+export function sitemapXml(extra: string[] = []): string {
+	const urls = origin
+		? [...sitePaths, ...extra].map((p) => `\t<url><loc>${abs(p)}</loc></url>`).join('\n')
+		: '';
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
@@ -114,7 +117,9 @@ export function robotsTxt(): string {
 }
 
 /** llms.txt(https://llmstxt.org): AI 가 사이트 전체를 한 번에 읽을 수 있는 마크다운 요약 */
-export function llmsTxt(): string {
+export function llmsTxt(
+	board: { path: string; title: string; note: string; kind: 'article' | 'music' }[] = []
+): string {
 	const line = (d: Doc) => `- [${d.title}](${abs(d.path)}): ${d.description}`;
 	const body = (d: Doc) => d.lines.map(([k, v]) => `  - ${k}: ${v}`).join('\n');
 	return [
@@ -129,6 +134,12 @@ export function llmsTxt(): string {
 		'',
 		...postDocs.map((d) => `${line(d)}\n${body(d)}`),
 		'',
+		...(board.some((b) => b.kind === 'article')
+			? ['## 글방', '', ...board.filter((b) => b.kind === 'article').map((b) => `- [${b.title}](${abs(b.path)})${b.note ? `: ${b.note}` : ''}`), '']
+			: []),
+		...(board.some((b) => b.kind === 'music')
+			? ['## 음악감상실(추천 노래)', '', ...board.filter((b) => b.kind === 'music').map((b) => `- [${b.title}](${abs(b.path)})${b.note ? `: ${b.note}` : ''}`), '']
+			: []),
 		'## 기타',
 		'',
 		`- [자기소개](${abs('/about')})`,

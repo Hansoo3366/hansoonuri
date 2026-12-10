@@ -1,11 +1,33 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { back, openKey, pageMove } from '#lib/director.svelte.ts';
+	import { page } from '$app/state';
+	import { back, goBoard, openKey, pageMove, run } from '#lib/director.svelte.ts';
 	import { pageCount, pageSize, postDocs, posts, site } from '#lib/content.ts';
 	import CommandLine from './CommandLine.svelte';
 	import { docHref } from '#lib/paths.ts';
 	import { docByKey } from '#lib/content.ts';
 	import { egg } from '#lib/eggs.svelte.ts';
+	import { writer } from '#lib/bbs.svelte.ts';
+	import { boardHref, bbsHref } from '#lib/paths.ts';
+	import BbsView from './BbsView.svelte';
+
+	/** 지금 게시판: 작업실(work) · 글방(article) · 음악감상실(music) */
+	const where = $derived(
+		(page.route.id ?? '').startsWith('/board/') ? (page.params.board as 'article' | 'music') : 'work'
+	);
+	const reading = $derived(where !== 'work' && !!page.params.id);
+	const admin = $derived(!!page.data.admin);
+	const tabs = [
+		{ key: 'work', name: '작업실' },
+		{ key: 'article', name: '글방' },
+		{ key: 'music', name: '음악감상실' }
+	] as const;
+	const tabHref = (k: 'work' | 'article' | 'music') => (k === 'work' ? bbsHref() : boardHref(k));
+	function tab(e: MouseEvent, k: 'work' | 'article' | 'music') {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+		e.preventDefault();
+		goBoard(k);
+	}
 
 	let logEl: HTMLOListElement | undefined = $state();
 	$effect(() => {
@@ -33,6 +55,17 @@
 	<div class="term-in">
 		<h1>{site.name}<small>{site.nameEn}</small></h1>
 
+		<nav class="tabs" aria-label="게시판 메뉴">
+			{#each tabs as t (t.key)}
+				<a
+					href={tabHref(t.key)}
+					class:on={where === t.key}
+					aria-current={where === t.key ? 'page' : undefined}
+					onclick={(e) => tab(e, t.key)}>{t.name}</a
+				>
+			{/each}
+		</nav>
+
 		{#if egg.kind}
 			<div class="bar"><span>{egg.title}</span><span>P 나가기</span></div>
 			<ol class="egg-log" bind:this={logEl} aria-live="polite" aria-label={egg.title}>
@@ -42,6 +75,8 @@
 					</li>
 				{/each}
 			</ol>
+		{:else if writer.board || where !== 'work'}
+			<BbsView />
 		{:else}
 			<div class="bar">
 				<span>{site.boardName}</span><span>총 {postDocs.length}건{#if pageCount > 1} · {app.page + 1}/{pageCount}쪽{/if}</span>
@@ -88,14 +123,26 @@
 			{/if}
 		{/if}
 
-		<nav class="keys" aria-label="명령">
-			<a class="key" href={keyHref('a')} onclick={(e) => go(e, 'a')}><b>A</b> 자기소개</a>
-			<a class="key" href={keyHref('m')} onclick={(e) => go(e, 'm')}><b>M</b> 편지 보내기</a>
-			<a class="key" href={keyHref('h')} onclick={(e) => go(e, 'h')}><b>H</b> 도움말</a>
-			{#if app.gl}
-				<button class="key" type="button" onclick={back}><b>P</b> 나가기</button>
-			{/if}
-		</nav>
+		{#if !writer.board && !egg.kind}
+			<nav class="keys" aria-label="명령">
+				{#if where === 'work'}
+					<a class="key" href={keyHref('a')} onclick={(e) => go(e, 'a')}><b>A</b> 자기소개</a>
+					<a class="key" href={keyHref('m')} onclick={(e) => go(e, 'm')}><b>M</b> 편지 보내기</a>
+					<a class="key" href={keyHref('h')} onclick={(e) => go(e, 'h')}><b>H</b> 도움말</a>
+				{:else if reading}
+					<button class="key" type="button" onclick={() => run('n')}><b>N</b> 다음 글</button>
+					{#if admin}<button class="key" type="button" onclick={() => run('d')}><b>D</b> 지우기</button>{/if}
+				{/if}
+				{#if where !== 'work' && admin}
+					<button class="key" type="button" onclick={() => run('w')}><b>W</b> 글쓰기</button>
+				{/if}
+				{#if app.gl || where !== 'work'}
+					<button class="key" type="button" onclick={back}
+						><b>P</b> {reading ? '목록' : where !== 'work' ? '작업실' : '나가기'}</button
+					>
+				{/if}
+			</nav>
+		{/if}
 	</div>
 	<CommandLine id="cmd" forMode="screen" />
 </main>
