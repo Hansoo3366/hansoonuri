@@ -1,0 +1,7 @@
+# 빌드에 필요 없는 작업 파일은 Vercel 로 올리지 않는다
+/assets
+/reference
+/docs
+/scripts
+/*.md
+!/README.md
