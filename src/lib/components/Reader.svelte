@@ -11,12 +11,19 @@
 	const shown = $derived(readerShown());
 	const tab = $derived(shown || !app.booted ? 0 : -1);
 
+	/** 다른 글로 넘어가면 맨 위부터 보이게(앞 글에서 내린 스크롤이 남지 않게) */
+	let el: HTMLElement | undefined = $state();
+	$effect(() => {
+		void doc.key;
+		el?.scrollTo({ top: 0 });
+	});
+
 	function plain(e: MouseEvent) {
 		return e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0;
 	}
 </script>
 
-<article class="flat" aria-labelledby="doc-title">
+<article class="flat" aria-labelledby="doc-title" bind:this={el}>
 	<p class="where">
 		<span>[■] {doc.where}</span>{#if site.sample && doc.kind !== 'help' && doc.kind !== 'post'}<span>예시</span>{/if}
 	</p>
