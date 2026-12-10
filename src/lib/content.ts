@@ -162,13 +162,13 @@ const contactDoc: Doc = {
 	title: '연락처',
 	meta: contact.note,
 	lines: [
-		['전자우편', contact.email],
+		...(contact.email ? [['전자우편', contact.email] as [string, string]] : []),
 		...contact.links.map((l) => [l.label, l.url.replace(/^https?:\/\//, '')] as [string, string]),
 		...(contact.notice ? [['안내', contact.notice] as [string, string]] : [])
 	],
 	links: contact.links,
 	images: [],
-	description: `${profile.name}에게 편지 보내기: ${contact.email}`
+	description: `${profile.name}에게 연락하기: ${contact.email || contact.links.map((l) => l.url).join(', ')}`
 };
 
 const helpLines: [string, string][] = [

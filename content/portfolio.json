@@ -7,7 +7,7 @@
     "connect": "CONNECT 14400/ARQ/V32bis",
     "welcome": "포트폴리오 통신에 접속하셨습니다.",
     "boardName": "작업실 (go WORK)",
-    "sample": true,
+    "sample": false,
     "notice": "",
     "url": "",
     "pageSize": 10
@@ -21,38 +21,50 @@
     "lines": [
       [
         "하는 일",
-        "웹사이트를 기획하고, 만들고, 굴러가게 한다."
+        "AX 엔지니어. 삼성반도체 글로벌 웹사이트(AEM 기반)를 5년간 개발 · 운영했다."
       ],
       [
-        "잘하는 것",
-        "복잡한 요구를 한 화면으로 정리하기."
+        "요즘",
+        "LLM 기반 업무 도구를 만든다(2026~). 운영팀의 반복 업무를 줄이는 도구는 2023년부터 직접 만들어 써 왔다."
       ],
       [
-        "요즘 관심",
-        "AI를 일하는 흐름에 끼워 넣는 방법."
+        "일하는 방식",
+        "AI 코딩 도구에 구현을 맡기되 설계 결정과 검증은 직접 한다. LLM 결과는 그대로 믿지 않고 원문 · 데이터와 대조해 확인하게 설계한다."
       ],
       [
-        "한마디",
-        "텍스트만으로도 충분히 멋질 수 있다."
+        "AI",
+        "LLM API(OpenAI · Gemini) · RAG · AI 에이전트 · Tool Calling · 구조화 출력 · 프롬프트 버전 관리 · 평가(Promptfoo)"
+      ],
+      [
+        "개발",
+        "TypeScript · Python · React · Next.js · Nuxt · FastAPI · PostgreSQL · Playwright · Docker · AEM HTL"
+      ],
+      [
+        "도구",
+        "Claude Code · Codex · Cursor"
+      ],
+      [
+        "경력",
+        "콘센트릭스 Catalyst 코리아(2024.02~) · EY Consulting(2022.05~2024.02) · 맨파워그룹코리아(2021.09~2022.04)"
       ]
     ]
   },
   "contact": {
-    "email": "gildong@example.com",
-    "note": "답장은 보통 하루 안에 드립니다",
+    "email": "",
+    "note": "깃허브로 연락 주세요",
     "links": [
       {
         "label": "깃허브",
-        "url": "https://github.com/gildong"
+        "url": "https://github.com/Hansoo3366"
       }
     ],
-    "notice": "예시 주소입니다. 실제 주소로 바꿔 넣으면 됩니다."
+    "notice": ""
   },
   "posts": [
     {
       "no": 15,
       "slug": "hansoonuri",
-      "title": "한수누리 (이 사이트)",
+      "title": "한수누리",
       "category": "웹",
       "period": "2026.12",
       "summary": "90년대 PC통신 콘셉트의 3D 포트폴리오. 밤 책상 위 CRT 모니터로 접속해 게시판에서 글을 고른다.",

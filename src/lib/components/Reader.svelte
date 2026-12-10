@@ -41,7 +41,7 @@
 		</section>
 	{/each}
 
-	{#if doc.kind === 'contact'}
+	{#if doc.kind === 'contact' && contact.email}
 		<p class="actions">
 			<a href="mailto:{contact.email}" tabindex={tab}>메일 쓰기 ({contact.email})</a>
 			<button type="button" tabindex={tab} onclick={() => copyText(contact.email)}>주소 복사</button>

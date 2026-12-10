@@ -149,7 +149,7 @@ export function llmsTxt(
 		'## 기타',
 		'',
 		`- [자기소개](${abs('/about')})`,
-		`- [연락처](${abs('/contact')}): ${contact.email}`,
+		`- [연락처](${abs('/contact')}): ${contact.email || contact.links.map((l) => l.url).join(', ')}`,
 		''
 	].join('\n');
 }

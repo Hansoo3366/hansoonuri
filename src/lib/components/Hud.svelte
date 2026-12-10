@@ -55,7 +55,7 @@
 					><Icon name="next" /></button
 				>
 			{/if}
-			{#if doc?.kind === 'contact'}
+			{#if doc?.kind === 'contact' && contact.email}
 				<a href="mailto:{contact.email}">메일 쓰기</a>
 				<button type="button" onclick={() => copyText(contact.email)}>주소 복사</button>
 			{/if}
