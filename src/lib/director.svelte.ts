@@ -666,7 +666,7 @@ function boardCommand(v: string): boolean {
 		goBoard(word);
 		return true;
 	}
-	if (v === 'login') {
+	if (v === 'login' || v === '로그인' || (v === 'l' && boardAt())) {
 		if (page.data.admin) say('이미 시삽으로 로그인했습니다.');
 		else {
 			askPassword();
@@ -674,7 +674,7 @@ function boardCommand(v: string): boolean {
 		}
 		return true;
 	}
-	if (v === 'logout') {
+	if (v === 'logout' || v === '로그아웃' || (v === 'o' && boardAt() && page.data.admin)) {
 		void logoutSysop().then(say);
 		return true;
 	}

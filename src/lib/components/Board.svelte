@@ -37,11 +37,19 @@
 
 	const keyHref = (k: string) => docHref(docByKey(k)!);
 
+	const all = postDocs.map((d) => ({ doc: d, post: posts.find((p) => String(p.no) === d.key)! }));
+
+	/** 작업실 분류별로 보기(고르면 쪽 나눔 없이 그 분류만 모두) */
+	let workCat: string | null = $state(null);
+	const workCats = (() => {
+		const m: Record<string, number> = {};
+		for (const r of all) m[r.post.category] = (m[r.post.category] ?? 0) + 1;
+		return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+	})();
 	const rows = $derived(
-		postDocs.slice(app.page * pageSize, app.page * pageSize + pageSize).map((d) => ({
-			doc: d,
-			post: posts.find((p) => String(p.no) === d.key)!
-		}))
+		workCat
+			? all.filter((r) => r.post.category === workCat)
+			: all.slice(app.page * pageSize, app.page * pageSize + pageSize)
 	);
 
 	function go(e: MouseEvent, key: string) {
@@ -79,8 +87,24 @@
 			<BbsView />
 		{:else}
 			<div class="bar">
-				<span>{site.boardName}</span><span>총 {postDocs.length}건{#if pageCount > 1} · {app.page + 1}/{pageCount}쪽{/if}</span>
+				<span>{site.boardName}</span><span
+					>{workCat ? `${workCat} ${rows.length}건 / ` : ''}총 {postDocs.length}건{#if pageCount > 1 && !workCat}
+						· {app.page + 1}/{pageCount}쪽{/if}</span
+				>
 			</div>
+			{#if workCats.length > 1}
+				<div class="filters" role="group" aria-label="분류별로 보기">
+					<span class="f-label">분류</span>
+					<button type="button" class:on={!workCat} aria-pressed={!workCat} onclick={() => (workCat = null)}
+						>전체 <small>{postDocs.length}</small></button
+					>
+					{#each workCats as [c, n] (c)}
+						<button type="button" class:on={workCat === c} aria-pressed={workCat === c} onclick={() => (workCat = c)}
+							>{c} <small>{n}</small></button
+						>
+					{/each}
+				</div>
+			{/if}
 			{#if site.notice}<p class="notice">{site.notice}</p>{/if}
 
 			<div class="list">
@@ -108,7 +132,7 @@
 				</ol>
 			</div>
 
-			{#if pageCount > 1}
+			{#if pageCount > 1 && !workCat}
 				<div class="pager">
 					<button class="key" type="button" disabled={app.page === 0} onclick={() => pageMove(-1)}
 						><b>B</b> 이전 쪽</button
@@ -135,6 +159,9 @@
 				{/if}
 				{#if where !== 'work' && admin}
 					<button class="key" type="button" onclick={() => run('w')}><b>W</b> 글쓰기</button>
+					<button class="key" type="button" onclick={() => run('logout')}><b>O</b> 로그아웃</button>
+				{:else if where !== 'work'}
+					<button class="key" type="button" onclick={() => run('login')}><b>L</b> 시삽 로그인</button>
 				{/if}
 				{#if app.gl || where !== 'work'}
 					<button class="key" type="button" onclick={back}

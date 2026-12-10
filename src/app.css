@@ -430,28 +430,37 @@ html.nogl .loader {
 	color: var(--cyan);
 	margin-right: 0.5ch;
 }
-.filters a {
+.filters a,
+.filters button {
+	font: inherit;
+	background: none;
+	cursor: pointer;
 	color: var(--text);
 	text-decoration: none;
 	padding: 1px 1ch;
 	border: 1px solid var(--dim);
 }
-.filters a small {
+.filters a small,
+.filters button small {
 	font-size: inherit;
 	color: var(--dim);
 }
 .filters a:hover,
-.filters a:focus-visible {
+.filters a:focus-visible,
+.filters button:hover,
+.filters button:focus-visible {
 	border-color: var(--cyan);
 	color: var(--cyan);
 	outline: none;
 }
-.filters a.on {
+.filters a.on,
+.filters button.on {
 	background: var(--cyan);
 	border-color: var(--cyan);
 	color: #000;
 }
-.filters a.on small {
+.filters a.on small,
+.filters button.on small {
 	color: #00006e;
 }
 .bbs-read .meta a {
