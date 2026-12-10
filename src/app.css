@@ -396,6 +396,14 @@ html.nogl .loader {
 	color: #000;
 	background: var(--hi);
 }
+/* 편집기가 열려 있는 동안: 눌리지 않고 흐리게 */
+.tabs.locked a {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+.tabs.locked a.on {
+	opacity: 0.7;
+}
 .empty {
 	margin: 10px 1ch;
 	color: var(--dim);

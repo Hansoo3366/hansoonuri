@@ -66,7 +66,8 @@
 	<div class="term-in">
 		<h1>{site.name}<small>{site.nameEn}</small></h1>
 
-		<nav class="tabs" aria-label="게시판 메뉴">
+		<!-- 글쓰는 동안에는 다른 게시판으로 못 가게 잠근다(Esc 로 편집기를 닫으면 풀림) -->
+		<nav class="tabs" class:locked={!!writer.board} aria-label="게시판 메뉴" inert={!!writer.board}>
 			{#each tabs as t (t.key)}
 				<a
 					href={tabHref(t.key)}
