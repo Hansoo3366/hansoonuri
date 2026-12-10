@@ -12,12 +12,17 @@
 	const ORIGIN = 'https://www.youtube-nocookie.com';
 	const VW = 320;
 	const VH = 180;
+	/** 가장자리(유튜브 로고 · 제목 줄 끝)를 조금 잘라 내는 확대 비율 */
+	const ZOOM = 1.08;
+	/** 재생이 시작된 뒤 유튜브 제목 줄이 사라질 때까지 가려 두는 시간 */
+	const HIDE_MS = 3200;
 
 	interface YtMessage {
 		event?: string;
 		info?: Record<string, unknown> | number;
 	}
-	type Phase = 'idle' | 'connecting' | 'buffering' | 'playing' | 'paused' | 'error';
+	// resume: 다시 재생을 눌렀을 때 유튜브가 잠깐 띄우는 제목 · 아이콘을 가리는 구간
+	type Phase = 'idle' | 'connecting' | 'buffering' | 'resume' | 'playing' | 'paused' | 'error';
 	let phase: Phase = $state('idle');
 	let pct = $state(0);
 	let started = $state(false);
@@ -26,6 +31,8 @@
 	let ytState = -1;
 	let ready = false;
 	let needTap = $state(false);
+	let vol = $state(80);
+	let muted = $state(false);
 	let boxW = $state(VW);
 	let frame: HTMLIFrameElement | undefined = $state();
 	let timers: ReturnType<typeof setTimeout>[] = [];
@@ -33,7 +40,8 @@
 	let rebufferAt = 0;
 	let rebuffered = false;
 
-	const scale = $derived(boxW / VW);
+	const scale = $derived((boxW / VW) * ZOOM);
+	const shift = $derived(((ZOOM - 1) / 2) * boxW);
 	const src = $derived(
 		`${ORIGIN}/embed/${id}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&vq=small&origin=${encodeURIComponent(typeof location !== 'undefined' ? location.origin : '')}`
 	);
@@ -75,10 +83,32 @@
 		raf = requestAnimationFrame(step);
 	}
 
+	/** 유튜브가 실제로 재생(state 1)을 시작하고 hide ms 가 지나면 화면을 연다. 6초 안에 못 시작하면 눌러 달라고 한다 */
+	function revealWhenPlaying(hide: number) {
+		const t0 = performance.now();
+		const check = () => {
+			if (ytState === 1) {
+				later(hide, () => {
+					if (phase === 'buffering' || phase === 'resume') phase = 'playing';
+				});
+				return;
+			}
+			if (performance.now() - t0 > 6000) {
+				phase = 'playing';
+				needTap = true;
+				return;
+			}
+			later(150, check);
+		};
+		check();
+	}
+
 	function play() {
 		if (phase === 'paused') {
+			ytState = -1;
 			cmd('playVideo');
-			phase = 'playing';
+			phase = 'resume';
+			revealWhenPlaying(HIDE_MS);
 			return;
 		}
 		if (phase !== 'idle' && phase !== 'error') return;
@@ -92,16 +122,11 @@
 			buffer(2600, () => {
 				// 받아 둔 영상을 처음부터, 소리를 켜고
 				cmd('seekTo', [0, true]);
-				cmd('unMute');
-				cmd('setVolume', [80]);
+				cmd(muted ? 'mute' : 'unMute');
+				cmd('setVolume', [vol]);
 				cmd('playVideo');
-				// 유튜브가 처음 몇 초 띄우는 제목 · 아이콘이 사라질 때까지 버퍼링 화면을 조금 더 둔다
-				later(1800, () => {
-					if (phase === 'buffering') phase = 'playing';
-				});
-				later(5800, () => {
-					if (phase === 'playing' && ytState !== 1) needTap = true;
-				});
+				// 유튜브가 처음 띄우는 제목 · 아이콘이 사라질 때까지 버퍼링 화면을 그대로 둔다
+				revealWhenPlaying(HIDE_MS);
 			})
 		);
 	}
@@ -110,6 +135,30 @@
 		if (phase !== 'playing') return;
 		cmd('pauseVideo');
 		phase = 'paused';
+	}
+
+	/** 탐색 바 · 되감기 · 빨리 감기 */
+	function seek(t: number) {
+		if (!started || !dur) return;
+		cur = Math.min(Math.max(0, t), dur - 1);
+		cmd('seekTo', [cur, true]);
+		// 건너뛰면 유튜브가 제목 · 아이콘을 다시 띄우므로, 새로 재생을 알려 올 때까지 가린다
+		if (phase === 'playing' || phase === 'resume') {
+			ytState = -1;
+			phase = 'resume';
+			revealWhenPlaying(HIDE_MS);
+		}
+	}
+
+	function setVol(v: number) {
+		vol = v;
+		if (started) cmd('setVolume', [v]);
+		if (muted && v > 0) toggleMute();
+	}
+
+	function toggleMute() {
+		muted = !muted;
+		if (started) cmd(muted ? 'mute' : 'unMute');
 	}
 
 	function stop() {
@@ -154,8 +203,10 @@
 			rebuffered = true;
 			cmd('pauseVideo');
 			buffer(1700, () => {
+				ytState = -1;
 				cmd('playVideo');
-				phase = 'playing';
+				phase = 'resume';
+				revealWhenPlaying(HIDE_MS);
 			});
 		}
 	}
@@ -163,7 +214,8 @@
 	function onState(s: number) {
 		ytState = s;
 		if (s === 1) needTap = false;
-		if (s === 0 && phase === 'playing') {
+		if (s === 0 && started) {
+			clearAll();
 			phase = 'idle';
 			started = false;
 		}
@@ -181,10 +233,11 @@
 
 	const status = $derived(
 		{
-			idle: '준비',
+			idle: `준비: ${title}`,
 			connecting: '서버에 연결하는 중...',
 			buffering: `버퍼링 중... ${pct}%`,
-			playing: '재생 중',
+			resume: '다시 받는 중...',
+			playing: `재생 중: ${title}${artist ? ` - ${artist}` : ''}`,
 			paused: '일시 정지',
 			error: '재생할 수 없는 곡입니다'
 		}[phase]
@@ -196,10 +249,28 @@
 
 <svelte:window onmessage={onMessage} />
 
+{#snippet icon(name: string)}
+	<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="currentColor">
+		{#if name === 'play'}<path d="M4 2l10 6-10 6z" />
+		{:else if name === 'pause'}<path d="M3 2h4v12H3zM9 2h4v12H9z" />
+		{:else if name === 'stop'}<path d="M3 3h10v10H3z" />
+		{:else if name === 'prev'}<path d="M2 2h2v12H2zM14 2L5 8l9 6z" />
+		{:else if name === 'rew'}<path d="M8 2L1 8l7 6zM15 2L8 8l7 6z" />
+		{:else if name === 'ff'}<path d="M1 2l7 6-7 6zM8 2l7 6-7 6z" />
+		{:else if name === 'next'}<path d="M12 2h2v12h-2zM2 2l9 6-9 6z" />
+		{:else}<path d="M1 6h3l4-3.5v11L4 10H1z" />
+			{#if muted}<path d="M10 5.5l5 5M15 5.5l-5 5" stroke="currentColor" stroke-width="1.6" />
+			{:else}<path
+					d="M10.5 5a4 4 0 010 6M12.5 3a7 7 0 010 10"
+					stroke="currentColor"
+					stroke-width="1.4"
+					fill="none"
+				/>{/if}
+		{/if}
+	</svg>
+{/snippet}
+
 <div class="mp" role="group" aria-label="미디어 플레이어: {title}">
-	<div class="mp-title" aria-hidden="true">
-		<span>♪ 한수누리 미디어 플레이어</span><span class="mp-win">_ □ ×</span>
-	</div>
 	<div class="mp-screen" bind:clientWidth={boxW} style:height="{boxW * (VH / VW)}px">
 		{#if started}
 			<iframe
@@ -209,18 +280,23 @@
 				{src}
 				width={VW}
 				height={VH}
-				style:transform="scale({scale})"
+				style:transform="translate({-shift}px, {-shift * (VH / VW)}px) scale({scale})"
 				class:tap={needTap}
 				allow="autoplay; encrypted-media"
 				referrerpolicy="strict-origin-when-cross-origin"
 			></iframe>
 		{/if}
 		<div class="mp-scan" aria-hidden="true"></div>
-		{#if phase !== 'playing' && phase !== 'paused'}
+		{#if phase !== 'playing'}
 			<div class="mp-over" aria-live="polite">
 				{#if phase === 'idle'}
-					<button type="button" class="mp-big" onclick={play} aria-label="재생">▶</button>
-					<p>재생을 누르면 유튜브에서 받아옵니다</p>
+					<button type="button" class="mp-big" onclick={play} aria-label="재생">{@render icon('play')}</button>
+					<p class="mp-now">{title}</p>
+					{#if artist}<p class="dim">{artist}</p>{/if}
+				{:else if phase === 'paused'}
+					<p class="blink">일시 정지 {mmss(cur)}</p>
+				{:else if phase === 'resume'}
+					<p class="blink">다시 받는 중...</p>
 				{:else if phase === 'connecting'}
 					<p class="blink">서버에 연결하는 중...</p>
 					<p class="dim">수신 속도 14.4kbps</p>
@@ -239,14 +315,65 @@
 			<p class="mp-tap">소리가 안 나면 화면을 한 번 눌러 주세요</p>
 		{/if}
 	</div>
-	<div class="mp-info">
-		<div class="mp-marquee"><span>{title}{artist ? ` - ${artist}` : ''}</span></div>
+	<div class="mp-deck">
+		<input
+			class="mp-range mp-seek"
+			type="range"
+			min="0"
+			max={dur || 1}
+			step="1"
+			value={cur}
+			disabled={!started || !dur}
+			aria-label="재생 위치"
+			style:--p="{dur ? (cur / dur) * 100 : 0}%"
+			onchange={(e) => seek(Number(e.currentTarget.value))}
+		/>
+		<div class="mp-ctrl">
+			{#if phase === 'playing'}
+				<button type="button" class="mp-b mp-main" onclick={pause} aria-label="일시 정지"
+					>{@render icon('pause')}</button
+				>
+			{:else}
+				<button
+					type="button"
+					class="mp-b mp-main"
+					onclick={play}
+					aria-label="재생"
+					disabled={phase === 'connecting' || phase === 'buffering' || phase === 'resume'}
+					>{@render icon('play')}</button
+				>
+			{/if}
+			<button type="button" class="mp-b" onclick={stop} aria-label="정지" disabled={!started}
+				>{@render icon('stop')}</button
+			>
+			<span class="mp-sep" aria-hidden="true"></span>
+			<button type="button" class="mp-b" aria-label="이전 곡" disabled>{@render icon('prev')}</button>
+			<button type="button" class="mp-b" onclick={() => seek(cur - 10)} aria-label="10초 뒤로" disabled={!started}
+				>{@render icon('rew')}</button
+			>
+			<button type="button" class="mp-b" onclick={() => seek(cur + 10)} aria-label="10초 앞으로" disabled={!started}
+				>{@render icon('ff')}</button
+			>
+			<button type="button" class="mp-b" aria-label="다음 곡" disabled>{@render icon('next')}</button>
+			<span class="mp-grow"></span>
+			<button type="button" class="mp-b" onclick={toggleMute} aria-label="소리 끄기" aria-pressed={muted}
+				>{@render icon('vol')}</button
+			>
+			<input
+				class="mp-range mp-vol"
+				type="range"
+				min="0"
+				max="100"
+				step="5"
+				value={vol}
+				aria-label="볼륨"
+				style:--p="{muted ? 0 : vol}%"
+				oninput={(e) => setVol(Number(e.currentTarget.value))}
+			/>
+		</div>
 	</div>
-	<div class="mp-seek" aria-hidden="true"><i style:width="{dur ? (cur / dur) * 100 : 0}%"></i></div>
-	<div class="mp-ctrl">
-		<button type="button" onclick={play} aria-label="재생" disabled={phase === 'playing' || phase === 'connecting' || phase === 'buffering'}>▶</button>
-		<button type="button" onclick={pause} aria-label="일시 정지" disabled={phase !== 'playing'}>❚❚</button>
-		<button type="button" onclick={stop} aria-label="정지" disabled={!started}>■</button>
+	<div class="mp-stat">
+		<i class="mp-led" class:on={phase === 'playing'} aria-hidden="true"></i>
 		<span class="mp-status" role="status">{status}</span>
 		<span class="mp-time">{mmss(cur)} / {mmss(dur)}</span>
 	</div>
