@@ -99,7 +99,8 @@ class Synth {
 		vol: number,
 		filter: BiquadFilterType,
 		freq: number,
-		q = 1
+		q = 1,
+		dest?: AudioNode
 	): { src: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode } | null {
 		const c = this.ctx;
 		if (!c || !this.master || !this.noise) return null;
@@ -115,7 +116,7 @@ class Synth {
 		g.gain.linearRampToValueAtTime(vol, start + 0.01);
 		g.gain.setValueAtTime(vol, start + Math.max(0.01, dur - 0.04));
 		g.gain.linearRampToValueAtTime(0, start + dur);
-		src.connect(f).connect(g).connect(this.master);
+		src.connect(f).connect(g).connect(dest ?? this.master);
 		src.start(start, Math.random());
 		src.stop(start + dur + 0.05);
 		return { src, f, g };
@@ -203,6 +204,151 @@ class Synth {
 		}
 		const o = this.tone(880, t, dur * 0.8, 0.05, 'sawtooth');
 		o?.frequency.exponentialRampToValueAtTime(110, t + dur * 0.8);
+	}
+
+	// ------------------------------------------------------------ 이스터에그 효과음
+	/** 스탠드 스위치 딸깍 */
+	click(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		this.noiseBurst(t, 0.018, 0.3, 'bandpass', 3800, 3);
+		this.noiseBurst(t + 0.05, 0.014, 0.18, 'bandpass', 2600, 3);
+	}
+
+	/** 본체 팬이 빨라지거나(up) 느려지는(down) 웅- 소리 */
+	fan(up: boolean): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		const n = this.noiseBurst(t, 1.3, 0.09, 'bandpass', up ? 300 : 1400, 2);
+		n?.f.frequency.exponentialRampToValueAtTime(up ? 1400 : 260, t + 1.2);
+		const o = this.tone(up ? 70 : 160, t, 1.2, 0.05, 'sawtooth');
+		o?.frequency.exponentialRampToValueAtTime(up ? 160 : 60, t + 1.1);
+		this.tone(up ? 1320 : 660, t + 0.02, 0.07, 0.04, 'square');
+	}
+
+	/** 커피 홀짝 */
+	slurp(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime + 0.35;
+		const n = this.noiseBurst(t, 0.42, 0.12, 'bandpass', 900, 4);
+		n?.f.frequency.exponentialRampToValueAtTime(2600, t + 0.4);
+		const o = this.tone(320, t + 0.55, 0.12, 0.06, 'sine');
+		o?.frequency.exponentialRampToValueAtTime(140, t + 0.66);
+	}
+
+	/** 플로피 드라이브 드르륵 탐색음 */
+	disk(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		for (let i = 0; i < 14; i++) {
+			const f = i < 7 ? 140 : 190;
+			this.tone(f, t + i * 0.045, 0.02, 0.14, 'square');
+		}
+		this.noiseBurst(t + 0.7, 0.05, 0.12, 'bandpass', 1200, 2);
+	}
+
+	/** 네온 고양이 야옹 */
+	meow(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		const o = this.tone(620, t, 0.42, 0.09, 'triangle');
+		if (o) {
+			o.frequency.setValueAtTime(620, t);
+			o.frequency.linearRampToValueAtTime(980, t + 0.14);
+			o.frequency.exponentialRampToValueAtTime(520, t + 0.42);
+		}
+		const o2 = this.tone(1240, t, 0.4, 0.02, 'sine');
+		o2?.frequency.exponentialRampToValueAtTime(1040, t + 0.4);
+	}
+
+	/** 삐빅(플로피 · 누리봇) */
+	beep(kind: 'disk' | 'bot' = 'bot'): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		const notes = kind === 'bot' ? [880, 1175, 1568] : [1568, 1046];
+		notes.forEach((f, i) => this.tone(f, t + i * 0.07, 0.06, 0.06, 'square'));
+	}
+
+	/** 비밀을 찾았을 때 짠- */
+	chime(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		[523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) =>
+			this.tone(f, t + i * 0.08, 0.5 - i * 0.05, 0.05, 'triangle')
+		);
+	}
+
+	/** 숫자야구 · 대화방 알림음 */
+	blip(ok = true): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		this.tone(ok ? 988 : 330, t, 0.06, 0.05, 'square');
+		if (ok) this.tone(1319, t + 0.07, 0.08, 0.05, 'square');
+	}
+
+	/**
+	 * 춤판 음악: 자체 작곡한 128 BPM 칩튠 8마디(약 15초). 멈추는 함수를 돌려준다.
+	 * 킥 · 하이햇 · 스퀘어 베이스 · 삼각파 멜로디. onBeat(i) 는 박자마다 불린다.
+	 */
+	party(onBeat?: (beat: number) => void): () => void {
+		const c = this.ctx;
+		if (!c || !this.master) return () => {};
+		const bus = c.createGain();
+		bus.gain.value = 0.9;
+		bus.connect(this.master);
+		const spb = 60 / 128;
+		const t0 = c.currentTime + 0.08;
+		const bars = 8;
+		// 베이스 근음(마디마다): Am - F - C - G 진행 두 번
+		const roots = [110, 87.31, 130.81, 98, 110, 87.31, 130.81, 98];
+		// 멜로디(8분음표 단위, 0 은 쉼표) — 직접 만든 4마디 프레이즈를 두 번
+		const A = [880, 0, 880, 988, 1047, 0, 988, 880, 698, 0, 698, 784, 880, 0, 784, 698];
+		const B = [784, 0, 784, 880, 1047, 0, 1175, 1047, 784, 0, 880, 784, 659, 0, 587, 659];
+		const mel = [...A, ...B, ...A, ...B];
+		const nodes: AudioScheduledSourceNode[] = [];
+		const timers: ReturnType<typeof setTimeout>[] = [];
+		const push = (o: AudioScheduledSourceNode | null | undefined) => o && nodes.push(o);
+		for (let b = 0; b < bars * 4; b++) {
+			const t = t0 + b * spb;
+			// 킥
+			const k = this.tone(150, t, 0.16, 0.5, 'sine', bus);
+			k?.frequency.exponentialRampToValueAtTime(45, t + 0.15);
+			push(k);
+			// 하이햇(뒷박)
+			push(this.noiseBurst(t + spb / 2, 0.04, 0.08, 'highpass', 7000, 0.7, bus)?.src);
+			// 손뼉(2·4박)
+			if (b % 2 === 1) push(this.noiseBurst(t, 0.09, 0.12, 'bandpass', 1500, 0.8, bus)?.src);
+			// 베이스: 8분음표 옥타브 왕복
+			const r = roots[Math.floor(b / 4)];
+			push(this.tone(r, t, spb / 2 - 0.02, 0.09, 'square', bus));
+			push(this.tone(r * 2, t + spb / 2, spb / 2 - 0.02, 0.07, 'square', bus));
+			if (onBeat) timers.push(setTimeout(() => onBeat(b), (t - c.currentTime) * 1000));
+		}
+		mel.forEach((f, i) => {
+			if (f) push(this.tone(f, t0 + (i * spb) / 2, spb / 2 - 0.03, 0.05, 'triangle', bus));
+		});
+		return () => {
+			timers.forEach(clearTimeout);
+			bus.gain.setTargetAtTime(0, c.currentTime, 0.05);
+			setTimeout(() => {
+				nodes.forEach((n) => {
+					try {
+						n.stop();
+					} catch {
+						/* 이미 멈춤 */
+					}
+				});
+				bus.disconnect();
+			}, 300);
+		};
 	}
 
 	/** 사이버 공간 앰비언스(낮은 드론 + 바람 + 반짝임) */

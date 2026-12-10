@@ -12,6 +12,8 @@ import { detectCaps, isPortrait, TEXT_MODE_KEY } from './caps';
 import { docByKey, docByPath, nextPost, pageCount, pageOfPost, prevPost, site } from './content';
 import { synth } from './audio/synth';
 import type { Engine } from './three/engine';
+import type { PropKey } from './three/roomEggs';
+import { egg, eggInput, endEgg, SECRET_KEY, secretCommand } from './eggs.svelte';
 import { bbsHref, docHref, homeHref } from './paths';
 
 interface Target {
@@ -30,6 +32,9 @@ let instantNext = false;
 let hiddenWasRunning = false;
 let fine = true;
 let cmdFocus: (() => void) | null = null;
+/** 비밀 패널에 들어가기 전에 보던 패널 */
+let secretFrom: string | null = null;
+let stopParty: (() => void) | null = null;
 
 const ZOOM_MS = 1400;
 const UNZOOM_MS = 1300;
@@ -75,9 +80,11 @@ async function getEngine(): Promise<Engine> {
 					synth.unlock();
 					connect();
 				},
-				onPanelClick: (key) => openKey(key),
+				onPanelClick: (key) => (key === SECRET_KEY ? void openSecret() : openKey(key)),
+				onPropClick: pokeProp,
+				onCharClick: pokeChar,
 				onHover: (k, key) => {
-					app.hover = k;
+					app.hover = k === 'monitor' || k === 'panel' ? k : null;
 					app.hoverKey = k === 'panel' ? (key ?? null) : null;
 				},
 				onSlow: handleSlow,
@@ -125,6 +132,72 @@ function handleSlow() {
 		say('화면이 느려 가벼운 모드로 바꿨습니다.');
 	} else {
 		app.slow = true;
+	}
+}
+
+// ------------------------------------------------------------ 이스터에그
+function pokeProp(key: PropKey) {
+	const eggs = engine?.room.eggs;
+	if (!eggs || app.mode !== 'room' || app.busy) return;
+	synth.unlock();
+	if (!eggs.poke(key)) return;
+	if (key === 'lamp') synth.click();
+	else if (key === 'turbo') synth.fan(eggs.turboOn);
+	else if (key === 'modem') synth.modem(site.dial);
+	else if (key === 'mug') synth.slurp();
+	else if (key === 'floppy') synth.disk();
+	else if (key === 'keyboard') {
+		stopParty?.();
+		stopParty = synth.party();
+	}
+}
+
+function endParty() {
+	stopParty?.();
+	stopParty = null;
+	engine?.room.eggs?.settle();
+}
+
+function pokeChar(key: string) {
+	const c = engine?.cyber;
+	if (!c || app.mode !== 'cyber' || app.busy) return;
+	synth.unlock();
+	const who = c.poke(key);
+	if (who === 'qblock') void openSecret();
+	else if (who === 'guide') synth.beep('bot');
+	else if (who === 'cat') synth.meow();
+	else if (who === 'floppy') synth.beep('disk');
+}
+
+/** 사이버 공간 비밀 패널로 날아간다(주소는 그대로) */
+async function openSecret() {
+	const e = engine;
+	if (!e || app.mode !== 'cyber' || app.busy || app.secret) return;
+	secretFrom = app.cur;
+	app.secret = true;
+	e.clearHover();
+	synth.chime();
+	app.busy = true;
+	try {
+		await e.flyTo(SECRET_KEY, FLY_MS + 400);
+	} finally {
+		app.busy = false;
+	}
+	say('비밀 통로를 찾았습니다! P 를 누르면 돌아갑니다.');
+}
+
+async function leaveSecret() {
+	const e = engine;
+	app.secret = false;
+	say('');
+	const key = secretFrom ?? app.cur;
+	secretFrom = null;
+	if (!e || !key) return;
+	app.busy = true;
+	try {
+		await e.flyTo(key, FLY_MS);
+	} finally {
+		app.busy = false;
 	}
 }
 
@@ -269,6 +342,10 @@ async function pump(): Promise<void> {
 async function transition(from: Target, to: Target): Promise<void> {
 	say('');
 	app.reader = false;
+	app.secret = false;
+	secretFrom = null;
+	if (to.mode !== 'screen') endEgg();
+	if (from.mode === 'room') endParty();
 	if (!app.gl) {
 		app.mode = to.mode;
 		app.cur = to.key;
@@ -503,14 +580,22 @@ export function openKey(key: string): void {
 	if (app.mode === 'room' || app.busy) return;
 	say('');
 	if (app.mode === 'cyber') {
-		if (app.cur === d.key) return;
+		if (app.cur === d.key) {
+			if (app.secret) void leaveSecret();
+			return;
+		}
 		navLateral(docHref(d));
 	} else navDeeper(docHref(d));
 }
 
 export function back(): void {
 	if (app.busy) return;
-	if (app.mode === 'cyber') navUp(bbsHref());
+	if (egg.kind) {
+		endEgg();
+		return;
+	}
+	if (app.mode === 'cyber' && app.secret) void leaveSecret();
+	else if (app.mode === 'cyber') navUp(bbsHref());
 	else if (app.mode === 'screen') {
 		if (!app.gl) {
 			say('여기가 초기화면입니다.');
@@ -553,8 +638,14 @@ export function pageMove(delta: number): void {
 }
 
 export function run(input: string): void {
+	if (app.mode === 'screen' && eggInput(input)) return;
 	const v = input.trim().toLowerCase();
 	if (!v) return;
+	const secret = secretCommand(v, app.mode === 'screen');
+	if (secret !== null) {
+		say(secret);
+		return;
+	}
 	if (v === 'p' || v === 'x') back();
 	else if (v === 'n') next();
 	else if (v === 'f' && pageCount > 1) pageMove(1);

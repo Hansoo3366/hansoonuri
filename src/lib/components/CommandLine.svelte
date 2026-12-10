@@ -3,6 +3,7 @@
 	import { registerCmdFocus, run } from '#lib/director.svelte.ts';
 	import { synth } from '#lib/audio/synth.ts';
 	import type { Mode } from '#lib/app.svelte.ts';
+	import { egg } from '#lib/eggs.svelte.ts';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -32,14 +33,15 @@
 
 <div class="cmdline">
 	<form onsubmit={submit} autocomplete="off">
-		<label for={id}>선택 &gt;</label>
+		<label for={id}>{egg.kind === 'chat' ? '대화' : egg.kind === 'baseball' ? '숫자' : '선택'} &gt;</label>
 		<input
 			{id}
 			bind:this={input}
 			bind:value
 			name="cmd"
 			type="text"
-			maxlength="6"
+			maxlength={egg.kind === 'chat' ? 60 : 6}
+			class:wide={egg.kind === 'chat'}
 			inputmode="text"
 			autocapitalize="characters"
 			spellcheck="false"

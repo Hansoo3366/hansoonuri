@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createCrt, type CrtScreen } from './crt';
+import { RoomEggs, type PropKey } from './roomEggs';
 
 export interface Pose {
 	pos: THREE.Vector3;
@@ -39,6 +40,8 @@ export class RoomScene {
 	private blinkAt = 0;
 	private cursorOn = true;
 	ledMode: LedMode = 'idle';
+	/** 소품 이스터에그 */
+	eggs: RoomEggs | null = null;
 
 	constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
@@ -152,6 +155,8 @@ export class RoomScene {
 		blue.castShadow = false;
 		s.add(blue);
 		this.screenLight = blue;
+
+		this.eggs = new RoomEggs(s, root, { spot: lamp, spill, glow: this.bulbGlow }, (m) => (this.ledMode = m));
 	}
 
 	/** 책상 전경 포즈(화면비에 맞춰 거리 보정) */
@@ -209,7 +214,13 @@ export class RoomScene {
 	}
 
 	pickTargets(): THREE.Object3D[] {
-		return this.monitorMeshes;
+		return this.eggs ? [...this.monitorMeshes, ...this.eggs.pickTargets()] : this.monitorMeshes;
+	}
+
+	/** 맞은 메시 → 모니터인지, 어느 소품인지 */
+	whatIs(o: THREE.Object3D): 'monitor' | PropKey | null {
+		if (this.monitorMeshes.includes(o)) return 'monitor';
+		return (o.userData.prop as PropKey | undefined) ?? null;
 	}
 
 	setHover(on: boolean): void {
@@ -227,8 +238,13 @@ export class RoomScene {
 		if (this.crt) this.crt.material.uniforms.uBlank.value = Math.min(1, Math.max(0, v));
 	}
 
-	update(dt: number, t: number): void {
+	update(dt: number, t: number, cam?: THREE.Vector3): void {
 		if (!this.ready) return;
+		// 이스터에그(터보를 끄면 LED · 커서 시계가 느려진다)
+		if (this.eggs && cam) {
+			this.eggs.update(dt, cam);
+			t = this.eggs.clock;
+		}
 		// 전원 스윕 & 호버
 		if (this.power < this.powerTarget) this.power = Math.min(1, this.power + dt / 1.1);
 		this.hover += (this.hoverTarget - this.hover) * Math.min(1, dt * 10);

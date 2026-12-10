@@ -4,12 +4,17 @@
  */
 import * as THREE from 'three';
 import { RoomScene, type Pose } from './room';
+import type { PropKey } from './roomEggs';
 import type { CyberScene } from './cyber';
 
 export interface EngineHooks {
 	onMonitorClick(): void;
 	onPanelClick(key: string): void;
-	onHover(kind: 'monitor' | 'panel' | null, key?: string): void;
+	onHover(kind: HitKind | null, key?: string): void;
+	/** 책상 소품(이스터에그) */
+	onPropClick(key: PropKey): void;
+	/** 사이버 공간 캐릭터(이스터에그) */
+	onCharClick(key: string): void;
 	/** 지속 저프레임 감지 */
 	onSlow(): void;
 	onProgress(ratio: number, label: string): void;
@@ -40,6 +45,7 @@ const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k 
 const easeOutExpo = (k: number) => (k >= 1 ? 1 : 1 - Math.pow(2, -9 * k));
 
 export type SceneKey = 'room' | 'cyber';
+export type HitKind = 'monitor' | 'panel' | 'prop' | 'char';
 
 export class Engine {
 	readonly renderer: THREE.WebGLRenderer;
@@ -66,7 +72,7 @@ export class Engine {
 	private w = 1;
 	private h = 1;
 	private dprMax: number;
-	private hoverKind: 'monitor' | 'panel' | null = null;
+	private hoverKind: HitKind | null = null;
 	private hoverKey: string | null = null;
 	private reduceParallax = false;
 	// 저프레임 감시
@@ -186,7 +192,7 @@ export class Engine {
 			this.camera.lookAt(this.rest.look);
 		}
 		if (this.active === 'room') {
-			this.room.update(dt, t);
+			this.room.update(dt, t, this.camera.position);
 			this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
 			this.renderer.render(this.room.scene, this.camera);
 		} else if (this.cyber) {
@@ -433,15 +439,19 @@ export class Engine {
 		);
 	}
 
-	private pick(e: PointerEvent | MouseEvent): { kind: 'monitor' | 'panel'; key?: string } | null {
+	private pick(e: PointerEvent | MouseEvent): { kind: HitKind; key?: string } | null {
 		if (this.tween || !this.running) return null;
 		this.raycaster.setFromCamera(this.ndc(e), this.camera);
 		if (this.active === 'room') {
 			if (this.restKind !== 'room') return null;
 			const hit = this.raycaster.intersectObjects(this.room.pickTargets(), false)[0];
-			return hit ? { kind: 'monitor' } : null;
+			const what = hit ? this.room.whatIs(hit.object) : null;
+			if (!what) return null;
+			return what === 'monitor' ? { kind: 'monitor' } : { kind: 'prop', key: what };
 		}
 		if (this.cyber) {
+			const ch = this.cyber.pickChar(this.raycaster);
+			if (ch) return { kind: 'char', key: ch };
 			const key = this.cyber.pick(this.raycaster, this.restKey);
 			return key ? { kind: 'panel', key } : null;
 		}
@@ -454,13 +464,13 @@ export class Engine {
 		if (e.pointerType !== 'mouse') return;
 		const hit = this.pick(e);
 		const kind = hit ? hit.kind : null;
-		const key = hit?.kind === 'panel' ? (hit.key ?? null) : null;
+		const key = hit?.key ?? null;
 		if (kind !== this.hoverKind || key !== this.hoverKey) {
 			this.hoverKind = kind;
 			this.hoverKey = key;
 			this.canvas.style.cursor = kind ? 'pointer' : '';
 			this.room.setHover(kind === 'monitor');
-			this.cyber?.setHover(key);
+			this.cyber?.setHover(kind === 'panel' ? key : null);
 			this.hooks.onHover(kind, key ?? undefined);
 		}
 	};
@@ -481,6 +491,8 @@ export class Engine {
 		const hit = this.pick(e);
 		if (!hit) return;
 		if (hit.kind === 'monitor') this.hooks.onMonitorClick();
+		else if (hit.kind === 'prop') this.hooks.onPropClick(hit.key as PropKey);
+		else if (hit.kind === 'char') this.hooks.onCharClick(hit.key!);
 		else if (hit.key && hit.key !== this.restKey) this.hooks.onPanelClick(hit.key);
 	};
 

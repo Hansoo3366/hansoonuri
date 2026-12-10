@@ -13,11 +13,53 @@ import {
 	VignetteEffect
 } from 'postprocessing';
 import { allDocs, postDocs, site, type Doc } from '#lib/content.ts';
+import { SECRET_KEY } from '#lib/eggs.svelte.ts';
 import { FONT } from './crt';
 import type { Pose } from './room';
-import { makeCritter, makeGuide, type CritterKind, type Guide } from './sprites';
+import {
+	makeBubble,
+	makeCritter,
+	makeGuide,
+	makeHeart,
+	makeQuestionBlock,
+	type CritterKind,
+	type Guide
+} from './sprites';
 
 const CYBER_FOV = 55;
+
+/** 비밀 패널: 도움말 패널 뒤쪽 하늘에 떠 있다(글 목록 · 주소에는 없다) */
+const SECRET_DOC: Doc = {
+	key: SECRET_KEY,
+	kind: 'help',
+	path: '',
+	where: '비밀 통로 (???)',
+	title: '여기까지 오다니!',
+	meta: '숨겨진 방을 찾았습니다',
+	lines: [
+		['축하', '당신은 진짜 PC통신 고수입니다.'],
+		['힌트 1', '게시판 명령줄에 GAME 을 입력해 보세요.'],
+		['힌트 2', 'CHAT 을 입력하면 누리봇과 수다를 떨 수 있어요.'],
+		['힌트 3', '책상 위 소품들을 눌러 보세요. 키보드도요.'],
+		['나가기', 'P 를 누르면 원래 자리로 돌아갑니다.']
+	],
+	links: [],
+	images: [],
+	description: ''
+};
+const SECRET_LIFT = 4.2;
+
+/** 누리봇을 누르면 차례로 하는 말 */
+const GUIDE_LINES = [
+	'안녕! 나는 누리봇이야.',
+	'패널을 누르면 그 글로 날아가.',
+	'고양이는 쓰다듬으면 좋아해.',
+	'도움말 패널 위 하늘을 봐.',
+	'게시판에서 GAME 을 쳐 봐.',
+	'CHAT 치면 나랑 수다 떨 수 있어.',
+	'책상 위 키보드 눌러 봤어?',
+	'삐빅. 간지러워!'
+];
 const WARP_FOV = 108;
 const HDR = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
 
@@ -385,7 +427,23 @@ export class CyberScene {
 	private guide: Guide;
 	private guidePos = new THREE.Vector3(0, 0, 12);
 	/** 복도를 뛰어다니는 떠돌이들 */
-	private critters: { obj: THREE.Object3D; x: number; z: number; dir: number; speed: number; phase: number; vis: number }[] = [];
+	private critters: {
+		obj: THREE.Object3D;
+		kind: CritterKind;
+		x: number;
+		z: number;
+		dir: number;
+		speed: number;
+		phase: number;
+		vis: number;
+		/** 누르면 깡총 돌기(남은 시간) */
+		spin: number;
+	}[] = [];
+	private guideLine = 0;
+	private guideSpin = 0;
+	private bubble: { s: THREE.Sprite; t: number } | null = null;
+	private hearts: { s: THREE.Sprite; v: THREE.Vector3; t: number }[] = [];
+	private qblock: THREE.Object3D;
 
 	constructor(
 		private readonly renderer: THREE.WebGLRenderer,
@@ -531,6 +589,8 @@ export class CyberScene {
 			s.add(obj);
 			this.critters.push({
 				obj,
+				kind,
+				spin: 0,
 				x: (Math.random() * 2 - 1) * 1.6,
 				z: 8 - ((i + Math.random()) / kinds.length) * (L + 8),
 				dir: Math.random() < 0.5 ? -1 : 1,
@@ -539,6 +599,10 @@ export class CyberScene {
 				vis: 1
 			});
 		});
+
+		// 비밀 패널 앞에서 빙글 도는 물음표 블록
+		this.qblock = makeQuestionBlock(0.065);
+		s.add(this.qblock);
 
 		// 폰트가 늦게 오면 패널을 다시 그린다
 		if (document.fonts?.load) {
@@ -562,6 +626,7 @@ export class CyberScene {
 		}
 		if (doc.kind === 'about') return { x: -10, z: -2, ry: 0.95 };
 		if (doc.kind === 'contact') return { x: 10, z: -2, ry: -0.95 };
+		if (doc.key === SECRET_KEY) return { x: 0, z: -(10 + postDocs.length * 9 + 6) - 12, ry: 0 };
 		return { x: 0, z: -(10 + postDocs.length * 9 + 6), ry: 0 };
 	}
 
@@ -570,8 +635,10 @@ export class CyberScene {
 		const dimLine = new THREE.LineBasicMaterial({ color: 0x3050e0, toneMapped: false });
 		const stemMat = new THREE.LineBasicMaterial({ color: HDR(0x55ffff, 1.6), toneMapped: false });
 		const unit = new THREE.PlaneGeometry(1, 1);
-		allDocs.forEach((doc, i) => {
+		[...allDocs, SECRET_DOC].forEach((doc, i) => {
 			const { x, z, ry } = this.panelPlacement(i, doc);
+			const secret = doc.key === SECRET_KEY;
+			const y = this.CY + (secret ? SECRET_LIFT : 0);
 			const g = new THREE.Group();
 			const canvas = document.createElement('canvas');
 			canvas.width = this.portrait ? 768 : 1024;
@@ -591,14 +658,17 @@ export class CyberScene {
 			g.add(plane);
 			// 클릭 영역: 패널보다 넉넉한 보이지 않는 판(받침대까지 포함)
 			const hitArea = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ visible: false }));
-			hitArea.scale.set(this.PW * 1.25, this.PH * 1.25 + this.CY * 0.6, 1);
-			hitArea.position.y = -this.CY * 0.3;
+			hitArea.scale.set(this.PW * 1.25, this.PH * 1.25 + (secret ? 0 : this.CY * 0.6), 1);
+			hitArea.position.y = secret ? 0 : -this.CY * 0.3;
 			hitArea.userData.key = doc.key;
 			g.add(hitArea);
 			this.pickables.push(hitArea);
 
 			// 빛나는 테두리(HDR → 블룸)
-			const frameMat = new THREE.MeshBasicMaterial({ color: frameColor.clone(), toneMapped: false });
+			const frameMat = new THREE.MeshBasicMaterial({
+				color: secret ? HDR(0xff3cf0, 2.4) : frameColor.clone(),
+				toneMapped: false
+			});
 			const t = 0.05;
 			const fw = this.PW + 0.3;
 			const fh = this.PH + 0.3;
@@ -633,7 +703,7 @@ export class CyberScene {
 				]),
 				stemMat
 			);
-			g.add(stem);
+			if (!secret) g.add(stem);
 			const base = new THREE.LineLoop(
 				new THREE.BufferGeometry().setFromPoints([
 					new THREE.Vector3(-1, -this.CY + 0.02, 0.7),
@@ -643,8 +713,8 @@ export class CyberScene {
 				]),
 				stemMat
 			);
-			g.add(base);
-			g.position.set(x, this.CY, z);
+			if (!secret) g.add(base);
+			g.position.set(x, y, z);
 			g.rotation.y = ry;
 			this.scene.add(g);
 
@@ -656,7 +726,7 @@ export class CyberScene {
 				frameMat,
 				canvas,
 				tex,
-				center: new THREE.Vector3(x, this.CY, z),
+				center: new THREE.Vector3(x, y, z),
 				ry,
 				reveal: 1,
 				delay: 0,
@@ -805,6 +875,56 @@ export class CyberScene {
 		this.hoverKey = key;
 	}
 
+	/** 누리봇 · 떠돌이 · 물음표 블록을 눌렀는지 */
+	pickChar(ray: THREE.Raycaster): string | null {
+		const objs: THREE.Object3D[] = [this.guide.group, this.qblock];
+		this.critters.forEach((c) => c.vis > 0.5 && objs.push(c.obj));
+		const hit = ray.intersectObjects(objs, true)[0];
+		if (!hit) return null;
+		let o: THREE.Object3D | null = hit.object;
+		while (o) {
+			if (o === this.guide.group) return 'guide';
+			if (o === this.qblock) return 'qblock';
+			const i = this.critters.findIndex((c) => c.obj === o);
+			if (i >= 0) return `critter:${i}`;
+			o = o.parent;
+		}
+		return null;
+	}
+
+	/** 캐릭터 반응. 어떤 캐릭터였는지 돌려준다(효과음용) */
+	poke(key: string): 'guide' | CritterKind | 'qblock' | null {
+		if (key === 'qblock') return 'qblock';
+		if (key === 'guide') {
+			this.guideSpin = 0.7;
+			if (this.bubble) {
+				this.scene.remove(this.bubble.s);
+				this.bubble.s.material.map?.dispose();
+				this.bubble.s.material.dispose();
+			}
+			const line = GUIDE_LINES[this.guideLine++ % GUIDE_LINES.length];
+			this.bubble = { s: makeBubble(line, FONT, 0.42), t: 3.2 };
+			this.scene.add(this.bubble.s);
+			return 'guide';
+		}
+		const c = this.critters[Number(key.split(':')[1])];
+		if (!c) return null;
+		c.spin = 0.6;
+		if (c.kind === 'cat') {
+			for (let i = 0; i < 5; i++) {
+				const h = makeHeart(0.22 + Math.random() * 0.1);
+				h.position.copy(c.obj.position).add(new THREE.Vector3(0, 0.9, 0));
+				this.scene.add(h);
+				this.hearts.push({
+					s: h,
+					v: new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6),
+					t: 1.3
+				});
+			}
+		}
+		return c.kind;
+	}
+
 	// ------------------------------------------------------------ 갱신 · 렌더
 	update(dt: number, t: number): void {
 		this.sinceEnter += dt;
@@ -829,9 +949,10 @@ export class CyberScene {
 			p.hover += ((hov ? 1 : 0) - p.hover) * Math.min(1, dt * 10);
 			const k = 0.9 + 1.6 * p.focus + 0.25 * Math.sin(t * 2 + p.center.z);
 			// 마우스가 올라가면 마젠타로 빛나며 살짝 커진다
-			p.frameMat.color.setRGB(0.33 * k + 1.9 * p.hover, 1.0 * k - 0.6 * p.hover, 1.0 * k + 0.6 * p.hover);
+			if (p.doc.key === SECRET_KEY) p.frameMat.color.setRGB(2.2 * k * 0.6 + 1.2 * p.hover, 0.3, 2.1 * k * 0.6 + 0.6 * p.hover);
+			else p.frameMat.color.setRGB(0.33 * k + 1.9 * p.hover, 1.0 * k - 0.6 * p.hover, 1.0 * k + 0.6 * p.hover);
 			p.group.scale.setScalar(1 + 0.06 * p.hover);
-			p.group.position.y = this.CY + Math.sin(t * 0.8 + p.center.x) * 0.04;
+			p.group.position.y = p.center.y + Math.sin(t * 0.8 + p.center.x) * 0.04;
 		}
 
 		this.updateCharacters(dt, t);
@@ -876,6 +997,48 @@ export class CyberScene {
 			);
 		}
 		g.rotation.y = Math.atan2(cam.x - g.position.x, cam.z - g.position.z);
+		// 누르면 깡총 뛰며 한 바퀴
+		if (this.guideSpin > 0) {
+			this.guideSpin = Math.max(0, this.guideSpin - dt);
+			const k = 1 - this.guideSpin / 0.7;
+			g.rotation.y += k * Math.PI * 2;
+			g.position.y += Math.sin(Math.PI * k) * 0.5;
+		}
+		if (this.bubble) {
+			const b = this.bubble;
+			b.t -= dt;
+			b.s.position.set(g.position.x, g.position.y + 1.45, g.position.z);
+			b.s.material.opacity = Math.min(1, b.t / 0.3);
+			if (b.t <= 0) {
+				this.scene.remove(b.s);
+				b.s.material.map?.dispose();
+				b.s.material.dispose();
+				this.bubble = null;
+			}
+		}
+		for (let i = this.hearts.length - 1; i >= 0; i--) {
+			const h = this.hearts[i];
+			h.t -= dt;
+			h.s.position.addScaledVector(h.v, dt);
+			h.v.y -= dt * 0.8;
+			h.s.material.opacity = Math.min(1, h.t / 0.4);
+			if (h.t <= 0) {
+				this.scene.remove(h.s);
+				h.s.material.dispose();
+				this.hearts.splice(i, 1);
+			}
+		}
+		// 물음표 블록: 도움말 패널 위 하늘에서 빙글
+		const help = [...this.panels.values()].find((p) => p.doc.kind === 'help' && p.doc.key !== SECRET_KEY);
+		if (help) {
+			// 도움말 패널 오른쪽 위 모서리 바깥
+			this.qblock.position.set(
+				help.center.x + this.PW / 2 + 0.65,
+				help.center.y + this.PH / 2 - 0.8 + Math.sin(t * 1.7) * 0.08,
+				help.center.z + 0.4
+			);
+			this.qblock.rotation.y = Math.atan2(cam.x - this.qblock.position.x, cam.z - this.qblock.position.z) + Math.sin(t * 1.3) * 0.45;
+		}
 		this.guide.eyes.visible = t % 3.7 > 0.14;
 		this.guide.led.visible = Math.sin(t * 5) > -0.2;
 
@@ -886,7 +1049,7 @@ export class CyberScene {
 		const top = 10;
 		const bottom = -this.length - 4;
 		for (const c of this.critters) {
-			c.z += c.dir * c.speed * dt;
+			if (c.spin <= 0) c.z += c.dir * c.speed * dt;
 			if (c.z < bottom) c.z = top;
 			if (c.z > top) c.z = bottom;
 			const p = new THREE.Vector2(c.x, c.z);
@@ -898,8 +1061,16 @@ export class CyberScene {
 			c.vis += (want - c.vis) * Math.min(1, dt * 6);
 			c.obj.visible = c.vis > 0.02;
 			c.obj.scale.setScalar(Math.max(0.001, c.vis));
-			c.obj.position.set(c.x, Math.abs(Math.sin(t * c.speed * 5 + c.phase)) * 0.22, c.z);
-			c.obj.rotation.y = Math.atan2(cam.x - c.x, cam.z - c.z);
+			let hop = Math.abs(Math.sin(t * c.speed * 5 + c.phase)) * 0.22;
+			let turn = 0;
+			if (c.spin > 0) {
+				c.spin = Math.max(0, c.spin - dt);
+				const k = 1 - c.spin / 0.6;
+				hop += Math.sin(Math.PI * k) * 0.6;
+				turn = k * Math.PI * 2;
+			}
+			c.obj.position.set(c.x, hop, c.z);
+			c.obj.rotation.y = Math.atan2(cam.x - c.x, cam.z - c.z) + turn;
 		}
 	}
 

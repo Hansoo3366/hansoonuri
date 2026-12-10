@@ -5,6 +5,13 @@
 	import CommandLine from './CommandLine.svelte';
 	import { docHref } from '#lib/paths.ts';
 	import { docByKey } from '#lib/content.ts';
+	import { egg } from '#lib/eggs.svelte.ts';
+
+	let logEl: HTMLOListElement | undefined = $state();
+	$effect(() => {
+		void egg.lines.length;
+		logEl?.scrollTo({ top: logEl.scrollHeight });
+	});
 
 	const keyHref = (k: string) => docHref(docByKey(k)!);
 
@@ -26,48 +33,59 @@
 	<div class="term-in">
 		<h1>{site.name}<small>{site.nameEn}</small></h1>
 
-		<div class="bar">
-			<span>{site.boardName}</span><span>총 {postDocs.length}건{#if pageCount > 1} · {app.page + 1}/{pageCount}쪽{/if}</span>
-		</div>
-		{#if site.notice}<p class="notice">{site.notice}</p>{/if}
-
-		<div class="list">
-			<div class="cols" aria-hidden="true">
-				<span class="num">번호</span><span>제목</span><span>분류</span><span class="c-when">기간</span><span
-					class="c-hits num">조회</span
-				>
-			</div>
-			<ol aria-label="게시물 목록">
-				{#each rows as { doc, post } (doc.key)}
-					<li>
-						<a
-							class="row"
-							class:on={app.cur === doc.key}
-							href={docHref(doc)}
-							onclick={(e) => go(e, doc.key)}
-							aria-label="{doc.key}번 {doc.title}, {post.category}, {post.period}"
-						>
-							<span class="num">{doc.key}</span><span>{doc.title}</span><span>{post.category}</span><span
-								class="c-when">{post.period}</span
-							><span class="c-hits num">{post.hits ?? 0}</span>
-						</a>
+		{#if egg.kind}
+			<div class="bar"><span>{egg.title}</span><span>P 나가기</span></div>
+			<ol class="egg-log" bind:this={logEl} aria-live="polite" aria-label={egg.title}>
+				{#each egg.lines as l, i (i)}
+					<li class={l.who}>
+						{#if l.who === 'bot'}<b>[누리봇]</b> {:else if l.who === 'me' && egg.kind === 'chat'}<b>[손님]</b> {/if}{l.text}
 					</li>
 				{/each}
 			</ol>
-		</div>
-
-		{#if pageCount > 1}
-			<div class="pager">
-				<button class="key" type="button" disabled={app.page === 0} onclick={() => pageMove(-1)}
-					><b>B</b> 이전 쪽</button
-				>
-				<button
-					class="key"
-					type="button"
-					disabled={app.page >= pageCount - 1}
-					onclick={() => pageMove(1)}><b>F</b> 다음 쪽</button
-				>
+		{:else}
+			<div class="bar">
+				<span>{site.boardName}</span><span>총 {postDocs.length}건{#if pageCount > 1} · {app.page + 1}/{pageCount}쪽{/if}</span>
 			</div>
+			{#if site.notice}<p class="notice">{site.notice}</p>{/if}
+
+			<div class="list">
+				<div class="cols" aria-hidden="true">
+					<span class="num">번호</span><span>제목</span><span>분류</span><span class="c-when">기간</span><span
+						class="c-hits num">조회</span
+					>
+				</div>
+				<ol aria-label="게시물 목록">
+					{#each rows as { doc, post } (doc.key)}
+						<li>
+							<a
+								class="row"
+								class:on={app.cur === doc.key}
+								href={docHref(doc)}
+								onclick={(e) => go(e, doc.key)}
+								aria-label="{doc.key}번 {doc.title}, {post.category}, {post.period}"
+							>
+								<span class="num">{doc.key}</span><span>{doc.title}</span><span>{post.category}</span><span
+									class="c-when">{post.period}</span
+								><span class="c-hits num">{post.hits ?? 0}</span>
+							</a>
+						</li>
+					{/each}
+				</ol>
+			</div>
+
+			{#if pageCount > 1}
+				<div class="pager">
+					<button class="key" type="button" disabled={app.page === 0} onclick={() => pageMove(-1)}
+						><b>B</b> 이전 쪽</button
+					>
+					<button
+						class="key"
+						type="button"
+						disabled={app.page >= pageCount - 1}
+						onclick={() => pageMove(1)}><b>F</b> 다음 쪽</button
+					>
+				</div>
+			{/if}
 		{/if}
 
 		<nav class="keys" aria-label="명령">
