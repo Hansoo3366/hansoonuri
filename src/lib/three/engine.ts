@@ -75,6 +75,7 @@ export class Engine {
 	private dockOn = true;
 	private dockCur = 0;
 	private dockCurY = 0;
+	private resizePending = false;
 	private dprMax: number;
 	private hoverKind: HitKind | null = null;
 	private hoverKey: string | null = null;
@@ -331,6 +332,10 @@ export class Engine {
 			this.rest = tw.pose;
 			this.par.set(0, 0);
 			tw.resolve();
+			if (this.resizePending) {
+				this.resizePending = false;
+				this.resize();
+			}
 		}
 	}
 
@@ -469,17 +474,23 @@ export class Engine {
 		this.renderer.setSize(w, h, false);
 		this.camera.aspect = w / h;
 		this.camera.updateProjectionMatrix();
+		// 가로/세로가 바뀌면 패널 비율부터 맞춘다(다른 장면에 있거나 날아가는 중이어도).
+		// 안 그러면 창을 줄였다 늘렸을 때 세로용(3:4) 패널이 가로 화면에 남는다
+		this.cyber?.relayout(w / h);
 		this.cyber?.setDockFrac(this.dockPx() / w, this.dockPy() > 0);
 		this.dockCur = this.dockPx();
 		this.dockCurY = this.dockPy();
 		this.applyDock();
 		this.cyber?.setSize(w, h);
-		if (this.tween) return;
+		if (this.tween) {
+			// 날아가는 중에 바뀐 크기는 도착한 뒤 자리를 다시 잡는다
+			this.resizePending = true;
+			return;
+		}
 		if (this.active === 'room' && this.room.ready) {
 			if (this.restKind === 'zoom') this.snapZoom();
 			else if (this.restKind === 'room') this.snapRoom();
 		} else if (this.active === 'cyber' && this.cyber && this.restKey) {
-			this.cyber.relayout(this.aspect);
 			this.snap(this.cyber.viewPose(this.restKey, this.aspect));
 		}
 		if (!this.running) this.renderOnce();
