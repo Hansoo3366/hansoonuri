@@ -25,6 +25,19 @@
 	let input: HTMLInputElement | undefined = $state();
 	let value = $state('');
 
+	// 비밀번호를 칠 때 Caps Lock · 한글 입력 상태를 알려 준다(칸에는 점만 보여 틀린 줄 모르므로)
+	let caps = $state(false);
+	const asking = $derived(forMode === 'screen' && sysop.asking);
+	const pwWarn = $derived(
+		!asking
+			? ''
+			: /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(value)
+				? '한글로 입력되고 있습니다. 한/영 키를 누르고 지운 뒤 다시 치세요.'
+				: caps
+					? 'Caps Lock 이 켜져 있습니다.'
+					: ''
+	);
+
 	$effect(() => {
 		if (app.mode === forMode) {
 			registerCmdFocus(() => input?.focus({ preventScroll: true }));
@@ -58,6 +71,7 @@
 			enterkeyhint="go"
 			aria-describedby={hint ? `${id}-hint` : undefined}
 			onkeydown={(e) => {
+				caps = e.getModifierState?.('CapsLock') ?? false;
 				if (e.key.length === 1 || e.key === 'Backspace') synth.key();
 			}}
 		/>
@@ -66,7 +80,7 @@
 		<p class="hint" id="{id}-hint">번호 + Enter · H 도움말</p>
 	{/if}
 	{#if app.mode === forMode}
-		<p class="msg" role="status">{app.msg}</p>
+		<p class="msg" role="status">{pwWarn || app.msg}</p>
 	{/if}
 	{@render children?.()}
 </div>
