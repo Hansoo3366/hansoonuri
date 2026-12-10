@@ -8,7 +8,7 @@ import type { Cookies } from '@sveltejs/kit';
 
 const COOKIE = 'hn_sysop';
 const DAYS = 30;
-/** 한 번 로그인에 성공한 기기 표시(1년, 로그아웃해도 남음). 사이트 전체 시도 간격 제한을 건너뛴다 */
+/** 한 번 로그인에 성공한 기기 표시(1년, 로그아웃해도 남음). 권한은 없고, 사이트 전체 시도 간격 제한만 건너뛴다 */
 const DEVICE = 'hn_dev';
 const DEVICE_DAYS = 365;
 const enc = new TextEncoder();
@@ -41,27 +41,29 @@ async function same(a: string, b: string): Promise<boolean> {
 }
 
 export async function isAdmin(cookies: Cookies): Promise<boolean> {
-	return loginEnabled() && signed(cookies, COOKIE, '');
+	return loginEnabled() && signed(cookies, COOKIE, 'session');
 }
 
-/** 서명된 exp.sig 쿠키 확인(용도별로 다른 접두어로 서명) */
+/** 서명된 exp.sig 쿠키 확인. 용도(session · device)마다 `용도:exp` 로 서명해 서로 바꿔 쓸 수 없다 */
 async function signed(cookies: Cookies, name: string, use: string): Promise<boolean> {
 	const c = cookies.get(name);
 	if (!c) return false;
-	const [exp, sig] = c.split('.');
-	if (!exp || !sig || Number(exp) < Date.now()) return false;
-	return same(sig, await hmac(`${use}${exp}`));
+	const [exp, sig, extra] = c.split('.');
+	// exp 는 숫자만(다른 용도 접두어를 끼워 넣어 서명을 바꿔 쓰는 것을 막는다)
+	if (extra !== undefined || !exp || !sig || !/^\d{13,15}$/.test(exp)) return false;
+	if (Number(exp) < Date.now()) return false;
+	return same(sig, await hmac(`${use}:${exp}`));
 }
 
 export async function trustedDevice(cookies: Cookies): Promise<boolean> {
-	return loginEnabled() && signed(cookies, DEVICE, 'device:');
+	return loginEnabled() && signed(cookies, DEVICE, 'device');
 }
 
 export async function login(password: string, cookies: Cookies, secure: boolean): Promise<boolean> {
 	if (!loginEnabled()) return false;
 	if (!(await same(password, env.ADMIN_PASSWORD ?? ''))) return false;
 	const exp = String(Date.now() + DAYS * 864e5);
-	cookies.set(COOKIE, `${exp}.${await hmac(exp)}`, {
+	cookies.set(COOKIE, `${exp}.${await hmac(`session:${exp}`)}`, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'strict',
