@@ -24,12 +24,15 @@ export const BOARDS: Record<BoardKey, BoardInfo> = {
 };
 
 export interface BbsPost {
+	/** 게시판마다 1부터 매기는 글 번호(주소에 쓰는 번호) */
 	id: number;
 	board: BoardKey;
 	title: string;
 	body: string;
 	youtube: string | null;
 	artist: string | null;
+	/** 글방 분류(없으면 '글') */
+	category: string | null;
 	created: string;
 	hits: number;
 }
@@ -74,4 +77,8 @@ export function stamp(iso: string): string {
 	return `${v.year}.${v.month}.${v.day} ${v.hour === '24' ? '00' : v.hour}:${v.minute}`;
 }
 
-export const LIMITS = { title: 80, body: 20000, artist: 60, line: 200 };
+export const LIMITS = { title: 80, body: 20000, artist: 60, line: 200, category: 20 };
+
+/** 글방 분류 기본값 */
+export const DEFAULT_CATEGORY = '글';
+export const categoryOf = (r: { category: string | null }): string => r.category || DEFAULT_CATEGORY;

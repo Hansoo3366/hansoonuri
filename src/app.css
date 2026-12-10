@@ -419,47 +419,112 @@ html.nogl .loader {
 	padding-top: 12px;
 	margin-top: 12px;
 }
-.bbs-write .w-fields {
+.filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 1ch;
+	margin: 8px 0 6px;
+}
+.filters .f-label {
+	color: var(--cyan);
+	margin-right: 0.5ch;
+}
+.filters a {
+	color: var(--text);
+	text-decoration: none;
+	padding: 1px 1ch;
+	border: 1px solid var(--dim);
+}
+.filters a small {
+	font-size: inherit;
+	color: var(--dim);
+}
+.filters a:hover,
+.filters a:focus-visible {
+	border-color: var(--cyan);
+	color: var(--cyan);
+	outline: none;
+}
+.filters a.on {
+	background: var(--cyan);
+	border-color: var(--cyan);
+	color: #000;
+}
+.filters a.on small {
+	color: #00006e;
+}
+.bbs-read .meta a {
+	color: var(--cyan);
+	text-decoration: none;
+}
+.bbs-read .meta a:hover,
+.bbs-read .meta a:focus-visible {
+	text-decoration: underline;
+	outline: none;
+}
+
+/* 글쓰기: 옛날 편집기 화면(파란 바탕 + 흰 글자 + 아래 상태줄) */
+.ed {
+	margin-top: 4px;
+}
+.ed-fields {
+	display: grid;
+	gap: 4px;
+	margin: 10px 0 6px;
+}
+.ed-fields label {
 	display: grid;
 	grid-template-columns: 7ch 1fr;
-	gap: 4px 1.5ch;
-	margin: 10px 0;
+	align-items: center;
+	gap: 1ch;
 }
-.bbs-write dt {
+.ed-fields label span {
 	color: var(--cyan);
 }
-.bbs-write dd {
-	margin: 0;
+.ed input,
+.ed-body {
+	width: 100%;
+	box-sizing: border-box;
+	font: inherit;
 	color: #fff;
-	overflow-wrap: anywhere;
+	background: #000080;
+	border: 1px solid var(--dim);
+	padding: 3px 1ch;
+	border-radius: 0;
+	caret-color: var(--hi);
 }
-.w-lines {
-	list-style: none;
-	margin: 0;
-	padding: 6px 1ch;
-	border-block: 2px solid var(--text);
-	max-height: 12lh;
-	overflow-y: auto;
+.ed input:focus,
+.ed-body:focus {
+	outline: none;
+	border-color: var(--hi);
+	background: #00009c;
 }
-.w-lines li {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-.w-lines .ln {
+.ed input::placeholder,
+.ed-body::placeholder {
 	color: var(--dim);
-	margin-right: 1.5ch;
 }
-.w-lines .cur {
-	color: var(--hi);
-	animation: blink 1.06s steps(1) infinite;
+.ed-body {
+	display: block;
+	resize: vertical;
+	line-height: 1.6;
+	min-height: 8lh;
+	border-width: 2px 1px;
+	border-color: var(--text) var(--dim);
 }
-.w-help {
-	margin: 8px 0 0;
-	color: var(--cyan);
+.ed-stat {
+	display: flex;
+	justify-content: space-between;
+	gap: 2ch;
+	background: var(--cyan);
+	color: #000;
+	padding: 1px 1ch;
 }
-.w-note {
-	margin: 4px 0 0;
-	color: var(--hi);
+.ed-stat span:first-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* 미디어 플레이어: 페이지에 박힌 옛날 임베드 플레이어(어두운 화면 + 은색 조작 막대 + 검은 상태줄). 오리지널 디자인 */
@@ -730,7 +795,7 @@ html.nogl .loader {
 .row,
 .cols {
 	display: grid;
-	grid-template-columns: 4ch minmax(0, 1fr) 7ch 13ch 5ch;
+	grid-template-columns: 4ch minmax(0, 1fr) 12ch 11ch 5ch;
 	column-gap: 1.5ch;
 	width: 100%;
 	padding: 3px 1ch;
@@ -746,6 +811,13 @@ html.nogl .loader {
 	text-decoration: none;
 	min-height: 32px;
 	align-items: center;
+}
+/* 분류 · 가수 칸은 한 줄로(길면 …) */
+.row > span:nth-child(3) {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .row:hover,
 .row:focus-visible,

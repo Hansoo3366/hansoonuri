@@ -1,11 +1,21 @@
 <script lang="ts">
-	/** 글방 · 음악감상실: 목록 · 읽기 · 글쓰기(줄 편집기) 화면 */
+	/** 글방 · 음악감상실: 목록(분류 · 가수 골라 보기) · 읽기 · 글쓰기(옛날 편집기) 화면 */
 	import { page } from '$app/state';
 	import { profile } from '#lib/content.ts';
-	import { BOARDS, stamp, type BbsPost, type BbsRow, type BoardInfo } from '#lib/boards.ts';
-	import { writer } from '#lib/bbs.svelte.ts';
-	import { boardPostHref } from '#lib/paths.ts';
-	import { run } from '#lib/director.svelte.ts';
+	import {
+		BOARDS,
+		DEFAULT_CATEGORY,
+		LIMITS,
+		categoryOf,
+		stamp,
+		youtubeId,
+		type BbsPost,
+		type BbsRow,
+		type BoardInfo
+	} from '#lib/boards.ts';
+	import { cancelWrite, lookupYoutube, writer } from '#lib/bbs.svelte.ts';
+	import { boardFilterHref, boardPostHref } from '#lib/paths.ts';
+	import { run, submitWrite } from '#lib/director.svelte.ts';
 	import Player from './Player.svelte';
 
 	type ListData = { board: BoardInfo; rows: BbsRow[]; failed: boolean };
@@ -15,60 +25,118 @@
 	const read = $derived(page.data.read as ReadData | undefined);
 	const admin = $derived(!!page.data.admin);
 
-	let linesEl: HTMLOListElement | undefined = $state();
-	$effect(() => {
-		void writer.lines.length;
-		linesEl?.scrollTo({ top: linesEl.scrollHeight });
-	});
-
 	function open(e: MouseEvent, id: number) {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
 		e.preventDefault();
 		run(String(id));
 	}
 
-	const help = $derived(
-		{
-			url: '유튜브 주소를 붙여 넣고 Enter',
-			title: '제목을 입력하고 Enter',
-			artist: '가수를 입력하고 Enter (없으면 그냥 Enter)',
-			body:
-				writer.board === 'music'
-					? '한마디를 쓰세요. 한 줄 쓰고 Enter · /d 마지막 줄 지우기 · 마치려면 . 만 입력'
-					: '한 줄 쓰고 Enter · 빈 줄은 문단 나눔 · /d 마지막 줄 지우기 · 마치려면 . 만 입력',
-			confirm: 'Y 저장 · N 이어 쓰기 · /q 취소'
-		}[writer.step]
-	);
+	// ---------------------------------------------------------- 목록 골라 보기: 글방은 분류, 음악감상실은 가수
+	const NO_ARTIST = '(가수 미상)';
+	const isMusic = $derived(list?.board.key === 'music');
+	const fKey = $derived(isMusic ? 'artist' : 'c');
+	const groupOf = (r: BbsRow) => (isMusic ? r.artist || NO_ARTIST : categoryOf(r));
+	const groups = $derived.by(() => {
+		const m: Record<string, number> = {};
+		for (const r of list?.rows ?? []) m[groupOf(r)] = (m[groupOf(r)] ?? 0) + 1;
+		return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+	});
+	const sel = $derived(page.url.searchParams.get(fKey));
+	const shown = $derived(sel ? (list?.rows ?? []).filter((r) => groupOf(r) === sel) : (list?.rows ?? []));
+
+	// ---------------------------------------------------------- 편집기
+	const cats = $derived.by(() => {
+		const rows = (page.data.bbs as ListData | undefined)?.rows ?? [];
+		return [...new Set([DEFAULT_CATEGORY, ...rows.map(categoryOf)])];
+	});
+	const lineCount = $derived(writer.body ? writer.body.split('\n').length : 0);
+
+	let lookTimer: ReturnType<typeof setTimeout> | undefined;
+	function onUrl() {
+		clearTimeout(lookTimer);
+		if (youtubeId(writer.youtube)) lookTimer = setTimeout(() => void lookupYoutube(), 350);
+	}
+
+	function edKey(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
+			e.preventDefault();
+			void submitWrite();
+		}
+	}
+
+	/** 편집기가 열리면 첫 칸에 커서 */
+	const focusFirst = (el: HTMLElement) => {
+		const t = setTimeout(() => el.focus(), 60);
+		return () => clearTimeout(t);
+	};
 </script>
 
 {#if writer.board}
 	{@const b = BOARDS[writer.board]}
-	<section class="bbs-write" aria-label="{b.name} 글쓰기">
-		<div class="bar"><span>[글쓰기] {b.title}</span><span>/q 취소</span></div>
-		<dl class="w-fields">
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<section class="ed" aria-label="{b.name} 글쓰기" onkeydown={edKey}>
+		<div class="bar"><span>[편집기] {b.title} · 새 글</span><span>Ctrl+Enter 저장 · Esc 취소</span></div>
+		<div class="ed-fields">
 			{#if writer.board === 'music'}
-				<dt>유튜브</dt>
-				<dd>{writer.youtube ? `youtu.be/${writer.youtube}` : writer.step === 'url' ? '▮' : ''}</dd>
+				<label
+					><span>유튜브</span><input
+						{@attach focusFirst}
+						bind:value={writer.youtube}
+						oninput={onUrl}
+						onchange={() => void lookupYoutube()}
+						maxlength="300"
+						placeholder="https://youtu.be/... (붙여 넣으면 제목 · 가수를 채웁니다)"
+						autocomplete="off"
+						spellcheck="false"
+					/></label
+				>
 			{/if}
-			<dt>제목</dt>
-			<dd>{writer.title || (writer.step === 'title' ? '▮' : '')}</dd>
+			<label
+				><span>제목</span>{#if writer.board === 'music'}<input
+						bind:value={writer.title}
+						maxlength={LIMITS.title}
+						autocomplete="off"
+					/>{:else}<input
+						{@attach focusFirst}
+						bind:value={writer.title}
+						maxlength={LIMITS.title}
+						autocomplete="off"
+					/>{/if}</label
+			>
 			{#if writer.board === 'music'}
-				<dt>가수</dt>
-				<dd>{writer.artist || (writer.step === 'artist' ? '▮' : '')}</dd>
+				<label><span>가수</span><input bind:value={writer.artist} maxlength={LIMITS.artist} autocomplete="off" /></label>
+			{:else}
+				<label
+					><span>분류</span><input
+						bind:value={writer.category}
+						list="bbs-cats"
+						maxlength={LIMITS.category}
+						autocomplete="off"
+					/></label
+				>
+				<datalist id="bbs-cats">
+					{#each cats as c (c)}<option value={c}></option>{/each}
+				</datalist>
 			{/if}
-		</dl>
-		{#if writer.step === 'body' || writer.step === 'confirm'}
-			<ol class="w-lines" bind:this={linesEl}>
-				{#each writer.lines as l, i (i)}
-					<li><span class="ln">{String(i + 1).padStart(3, '0')}</span>{l || ' '}</li>
-				{/each}
-				{#if writer.step === 'body'}
-					<li class="cur"><span class="ln">{String(writer.lines.length + 1).padStart(3, '0')}</span>▮</li>
-				{/if}
-			</ol>
-		{/if}
-		<p class="w-help">{help}</p>
-		{#if writer.note}<p class="w-note" role="status">{writer.note}</p>{/if}
+		</div>
+		<textarea
+			class="ed-body"
+			bind:value={writer.body}
+			maxlength={LIMITS.body}
+			rows={writer.board === 'music' ? 5 : 14}
+			aria-label={writer.board === 'music' ? '한마디' : '본문'}
+			placeholder={writer.board === 'music' ? '한마디 (없어도 됩니다)' : '본문을 쓰세요. 빈 줄은 문단 나눔입니다.'}
+		></textarea>
+		<div class="ed-stat">
+			<span role="status">{writer.note || (writer.saving ? '저장 중...' : '준비')}</span>
+			<span>{lineCount}줄 · {writer.body.length}자</span>
+		</div>
+		<div class="keys">
+			<button class="key" type="button" disabled={writer.saving || writer.looking} onclick={() => void submitWrite()}
+				><b>Ctrl+Enter</b> 저장</button
+			>
+			<button class="key" type="button" onclick={cancelWrite}><b>Esc</b> 취소</button>
+		</div>
 	</section>
 {:else if read}
 	{@const p = read.post}
@@ -76,7 +144,12 @@
 		<div class="bar"><span>{read.board.title} #{p.id}</span><span>조회 {p.hits}</span></div>
 		<h2 id="bbs-title">{p.title}</h2>
 		<p class="meta">
-			{p.artist ? `${p.artist} · ` : ''}올린이 {profile.nick}(시삽) · <time datetime={p.created}>{stamp(p.created)}</time>
+			{#if p.board === 'music'}{#if p.artist}<a href={boardFilterHref('music', 'artist', p.artist)}
+						>{p.artist}</a
+					> · {/if}{:else}<a href={boardFilterHref('article', 'c', categoryOf(p))}
+					>[{categoryOf(p)}]</a
+				> ·
+			{/if}올린이 {profile.nick}(시삽) · <time datetime={p.created}>{stamp(p.created)}</time>
 		</p>
 		{#if p.board === 'music' && p.youtube}
 			{#key p.id}
@@ -87,36 +160,49 @@
 	</article>
 {:else if list}
 	<div class="bar">
-		<span>{list.board.title}</span><span>총 {list.rows.length}건{admin ? ' · 시삽 접속 중' : ''}</span>
+		<span>{list.board.title}</span><span
+			>{sel ? `${sel} ${shown.length}건 / ` : ''}총 {list.rows.length}건{admin ? ' · 시삽 접속 중' : ''}</span
+		>
 	</div>
 	{#if list.failed}<p class="notice">저장소에 연결하지 못했습니다. 잠시 뒤 다시 와 주세요.</p>{/if}
+	{#if groups.length}
+		<nav class="filters" aria-label={isMusic ? '가수별로 보기' : '분류별로 보기'}>
+			<span class="f-label">{isMusic ? '가수' : '분류'}</span>
+			<a href={boardFilterHref(list.board.key, fKey, null)} class:on={!sel} aria-current={!sel ? 'true' : undefined} data-sveltekit-noscroll
+				>전체 <small>{list.rows.length}</small></a
+			>
+			{#each groups as [g, n] (g)}
+				<a href={boardFilterHref(list.board.key, fKey, g)} class:on={sel === g} aria-current={sel === g ? 'true' : undefined} data-sveltekit-noscroll
+					>{g} <small>{n}</small></a
+				>
+			{/each}
+		</nav>
+	{/if}
 	<div class="list">
 		<div class="cols" aria-hidden="true">
-			<span class="num">번호</span><span>제목</span><span>{list.board.key === 'music' ? '가수' : '분류'}</span><span
-				class="c-when">날짜</span
+			<span class="num">번호</span><span>제목</span><span>{isMusic ? '가수' : '분류'}</span><span class="c-when"
+				>날짜</span
 			><span class="c-hits num">조회</span>
 		</div>
-		{#if list.rows.length}
+		{#if shown.length}
 			<ol aria-label="{list.board.name} 글 목록">
-				{#each list.rows as r (r.id)}
+				{#each shown as r (r.id)}
 					<li>
 						<a
 							class="row"
 							href={boardPostHref(list.board.key, r.id)}
 							onclick={(e) => open(e, r.id)}
-							aria-label="{r.id}번 {r.title}{r.artist ? `, ${r.artist}` : ''}"
+							aria-label="{r.id}번 {r.title}, {groupOf(r)}"
 						>
-							<span class="num">{r.id}</span><span>{r.title}</span><span
-								>{list.board.key === 'music' ? (r.artist ?? '') : '글'}</span
-							><span class="c-when">{stamp(r.created).slice(0, 10)}</span><span class="c-hits num"
-								>{r.hits}</span
-							>
+							<span class="num">{r.id}</span><span>{r.title}</span><span>{groupOf(r)}</span><span class="c-when"
+								>{stamp(r.created).slice(0, 10)}</span
+							><span class="c-hits num">{r.hits}</span>
 						</a>
 					</li>
 				{/each}
 			</ol>
 		{:else}
-			<p class="empty">아직 올라온 글이 없습니다.</p>
+			<p class="empty">{sel ? '이 조건에 맞는 글이 없습니다.' : '아직 올라온 글이 없습니다.'}</p>
 		{/if}
 	</div>
 {/if}

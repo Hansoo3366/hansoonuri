@@ -24,6 +24,7 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 	if (!title) error(400, '제목이 비었습니다.');
 	if (board === 'article' && !body) error(400, '본문이 비었습니다.');
 	const artist = board === 'music' ? str(b.artist, LIMITS.artist) || null : null;
-	const id = await createPost({ board, title, body, youtube, artist });
+	const category = board === 'article' ? str(b.category, LIMITS.category) || null : null;
+	const id = await createPost({ board, title, body, youtube, artist, category });
 	return json({ id });
 };

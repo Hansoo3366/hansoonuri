@@ -22,6 +22,7 @@ import {
 	deletePost,
 	logoutSysop,
 	passwordInput,
+	saveWrite,
 	startWrite,
 	sysop,
 	writer,
@@ -734,6 +735,15 @@ export function back(): void {
 		return;
 	}
 	if (writer.board) {
+		// 쓴 내용이 있으면 한 번 더 눌러야 버린다
+		const dirty = !!(writer.title.trim() || writer.body.trim() || writer.youtube.trim());
+		if (dirty && !escArmed) {
+			escArmed = true;
+			writer.note = '쓴 내용을 버리려면 Esc 를 한 번 더 누르세요.';
+			setTimeout(() => (escArmed = false), 2500);
+			return;
+		}
+		escArmed = false;
 		cancelWrite();
 		say('글쓰기를 취소했습니다.');
 		return;
@@ -793,6 +803,14 @@ export function pageMove(delta: number): void {
 	say(`${p + 1}/${pageCount}쪽`);
 }
 
+let escArmed = false;
+
+/** 편집기 저장 → 새 글로 이동 */
+export async function submitWrite(): Promise<void> {
+	const r = await saveWrite();
+	if (r) navLateral(boardPostHref(r.board, r.id));
+}
+
 export function run(input: string): void {
 	if (app.mode === 'screen') {
 		if (sysop.asking) {
@@ -803,7 +821,7 @@ export function run(input: string): void {
 			void confirmDelete(input);
 			return;
 		}
-		if (writerInput(input, (b, id) => navLateral(boardPostHref(b, id)))) return;
+		if (writerInput(input)) return;
 		if (eggInput(input)) return;
 	}
 	const v = input.trim().toLowerCase();

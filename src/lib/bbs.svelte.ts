@@ -1,34 +1,36 @@
 /**
- * 글방 · 음악감상실 글쓰기(옛날 PC통신 줄 편집기 방식)와 시삽 로그인.
- * 명령줄 한 줄 = 입력 한 번. 본문은 한 줄씩 쓰고 마침표(.)만 쳐서 끝낸다.
+ * 글방 · 음악감상실 글쓰기(옛날 편집기 화면)와 시삽 로그인.
+ * 편집기에서 제목 · 본문을 한 번에 쓰고 Ctrl+Enter 로 저장, Esc 로 취소한다.
+ * 음악은 유튜브 주소만 넣으면 제목 · 가수를 채워 준다.
  */
 import { invalidateAll } from '$app/navigation';
-import { LIMITS, youtubeId, type BoardKey } from './boards';
+import { DEFAULT_CATEGORY, LIMITS, youtubeId, type BoardKey } from './boards';
 import { synth } from './audio/synth';
-
-type Step = 'url' | 'title' | 'artist' | 'body' | 'confirm';
 
 interface WriterState {
 	board: BoardKey | null;
-	step: Step;
-	title: string;
 	youtube: string;
+	title: string;
 	artist: string;
-	lines: string[];
-	/** 화면 맨 아래 안내/오류 */
+	category: string;
+	body: string;
+	/** 편집기 아래 안내/오류 */
 	note: string;
 	saving: boolean;
+	/** 유튜브 정보 불러오는 중 */
+	looking: boolean;
 }
 
 export const writer: WriterState = $state({
 	board: null,
-	step: 'title',
-	title: '',
 	youtube: '',
+	title: '',
 	artist: '',
-	lines: [],
+	category: DEFAULT_CATEGORY,
+	body: '',
 	note: '',
-	saving: false
+	saving: false,
+	looking: false
 });
 
 export const sysop = $state({
@@ -40,13 +42,14 @@ export const sysop = $state({
 
 export function startWrite(board: BoardKey): void {
 	writer.board = board;
-	writer.step = board === 'music' ? 'url' : 'title';
-	writer.title = '';
 	writer.youtube = '';
+	writer.title = '';
 	writer.artist = '';
-	writer.lines = [];
+	writer.category = DEFAULT_CATEGORY;
+	writer.body = '';
 	writer.note = '';
 	writer.saving = false;
+	writer.looking = false;
 }
 
 export function cancelWrite(): void {
@@ -57,22 +60,59 @@ export function cancelWrite(): void {
 export function promptLabel(): string | null {
 	if (sysop.asking) return '비밀번호';
 	if (sysop.confirmDelete) return '지울까요(Y/N)';
-	if (!writer.board) return null;
-	return { url: '유튜브 주소', title: '제목', artist: '가수', body: '본문', confirm: '저장(Y/N)' }[writer.step];
+	if (writer.board) return '편집기';
+	return null;
 }
 
 export function inputLimit(): number | null {
 	if (sysop.asking) return 200;
-	if (!writer.board) return null;
-	if (writer.step === 'url') return 300;
-	if (writer.step === 'body') return LIMITS.line;
-	if (writer.step === 'title') return LIMITS.title;
-	if (writer.step === 'artist') return LIMITS.artist;
-	return 4;
+	return null;
 }
 
-async function save(): Promise<number | null> {
-	const b = writer.board!;
+let lastLooked = '';
+/** 유튜브 주소가 바뀌면 제목 · 가수를 채운다(비어 있는 칸만) */
+export async function lookupYoutube(): Promise<void> {
+	const id = youtubeId(writer.youtube);
+	if (!id || id === lastLooked) return;
+	lastLooked = id;
+	writer.looking = true;
+	writer.note = '영상 정보를 받는 중...';
+	try {
+		const res = await fetch(`/api/youtube/${id}`);
+		if (!res.ok) {
+			writer.note = '영상 정보를 못 받았습니다. 제목 · 가수를 직접 쓰세요.';
+			return;
+		}
+		const d = (await res.json()) as { title?: string; artist?: string };
+		if (!writer.title.trim() && d.title) writer.title = d.title;
+		if (!writer.artist.trim() && d.artist) writer.artist = d.artist;
+		writer.note = '제목 · 가수를 채웠습니다. 고칠 곳이 있으면 고치세요.';
+	} catch {
+		writer.note = '영상 정보를 못 받았습니다. 제목 · 가수를 직접 쓰세요.';
+	} finally {
+		writer.looking = false;
+	}
+}
+
+/** 저장. 성공하면 새 글 번호 */
+export async function saveWrite(): Promise<{ board: BoardKey; id: number } | null> {
+	const b = writer.board;
+	if (!b || writer.saving) return null;
+	if (b === 'music' && !youtubeId(writer.youtube)) {
+		writer.note = '유튜브 주소를 알아볼 수 없습니다.';
+		synth.blip(false);
+		return null;
+	}
+	if (!writer.title.trim()) {
+		writer.note = '제목을 쓰세요.';
+		synth.blip(false);
+		return null;
+	}
+	if (b === 'article' && !writer.body.trim()) {
+		writer.note = '본문이 비었습니다.';
+		synth.blip(false);
+		return null;
+	}
 	writer.saving = true;
 	writer.note = '저장 중...';
 	try {
@@ -81,9 +121,10 @@ async function save(): Promise<number | null> {
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				title: writer.title,
-				body: writer.lines.join('\n').replace(/\n+$/, ''),
+				body: writer.body.replace(/\s+$/, ''),
 				youtube: writer.youtube,
-				artist: writer.artist
+				artist: writer.artist,
+				category: writer.category
 			})
 		});
 		const data = (await res.json().catch(() => ({}))) as { id?: number; message?: string };
@@ -94,7 +135,7 @@ async function save(): Promise<number | null> {
 		}
 		synth.chime();
 		writer.board = null;
-		return data.id;
+		return { board: b, id: data.id };
 	} catch {
 		writer.note = '저장하지 못했습니다: 통신 오류';
 		synth.blip(false);
@@ -104,67 +145,15 @@ async function save(): Promise<number | null> {
 	}
 }
 
-/**
- * 글쓰기 중 입력. 처리했으면 true. 저장이 끝나면 onSaved(새 글 번호)를 부른다.
- */
-export function writerInput(raw: string, onSaved: (board: BoardKey, id: number) => void): boolean {
-	if (!writer.board || writer.saving) return !!writer.board;
-	const v = raw.replace(/\s+$/, '');
-	const t = v.trim();
-	if (/^\/(q|취소)$/i.test(t)) {
-		cancelWrite();
-		return true;
-	}
-	writer.note = '';
-	switch (writer.step) {
-		case 'url': {
-			const id = youtubeId(t);
-			if (!id) {
-				writer.note = '유튜브 주소를 알아볼 수 없습니다. 다시 붙여 넣어 주세요.';
-				synth.blip(false);
-				return true;
-			}
-			writer.youtube = id;
-			writer.step = 'title';
-			break;
-		}
-		case 'title':
-			if (!t) {
-				writer.note = '제목을 입력하세요.';
-				return true;
-			}
-			writer.title = t;
-			writer.step = writer.board === 'music' ? 'artist' : 'body';
-			break;
-		case 'artist':
-			writer.artist = t;
-			writer.step = 'body';
-			break;
-		case 'body':
-			if (t === '.') {
-				if (writer.board === 'article' && !writer.lines.some((l) => l.trim())) {
-					writer.note = '본문이 비었습니다. 한 줄 이상 쓰세요.';
-					return true;
-				}
-				writer.step = 'confirm';
-			} else if (/^\/d$/i.test(t)) {
-				writer.lines = writer.lines.slice(0, -1);
-			} else writer.lines = [...writer.lines, v];
-			break;
-		case 'confirm':
-			if (/^(y|ㅛ|네|예)$/i.test(t)) {
-				const board = writer.board;
-				void save().then((id) => {
-					if (id) onSaved(board, id);
-				});
-			} else if (/^(n|ㅜ|아니오?)$/i.test(t)) {
-				writer.step = 'body';
-				writer.note = '이어서 쓰세요. 마치려면 . 만 입력.';
-			} else writer.note = 'Y(저장) 또는 N(이어 쓰기)을 입력하세요.';
-			break;
-	}
+/** 편집기가 열려 있을 때 명령줄 입력: /q · 취소만 받는다. 처리했으면 true */
+export function writerInput(raw: string): boolean {
+	if (!writer.board) return false;
+	if (/^\/?(q|취소)$/i.test(raw.trim())) cancelWrite();
+	else writer.note = '편집기에서 쓰세요. Ctrl+Enter 저장 · Esc 취소';
 	return true;
 }
+
+export { LIMITS };
 
 // ------------------------------------------------------------ 시삽 로그인
 export function askPassword(): void {

@@ -19,5 +19,10 @@ export function docHref(d: Doc) {
 }
 
 export const boardHref = (board: 'article' | 'music') => resolve('/board/[board=board]', { board });
+/** 목록 골라 보기: /board/music?artist=… (value 가 null 이면 전체) */
+export const boardFilterHref = (board: 'article' | 'music', key: string, value: string | null) =>
+	value === null
+		? boardHref(board)
+		: resolve(`/board/[board=board]?${key}=${encodeURIComponent(value)}`, { board });
 export const boardPostHref = (board: 'article' | 'music', id: number) =>
 	resolve('/board/[board=board]/[id]', { board, id: String(id) });

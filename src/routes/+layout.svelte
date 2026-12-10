@@ -72,7 +72,8 @@
 			return;
 		}
 		if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
-		if (tag !== 'INPUT') focusCmd();
+		// 편집기(입력칸 · 본문 칸)에서 치는 글자는 명령줄로 가져가지 않는다
+		if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') focusCmd();
 	}
 
 	function toggleMute() {

@@ -27,6 +27,13 @@ async function q(): Promise<NeonQueryFunction<false, false>> {
 			hits INTEGER NOT NULL DEFAULT 0
 		)`;
 		await s`CREATE INDEX IF NOT EXISTS bbs_posts_board_id ON bbs_posts (board, id DESC)`;
+		// 게시판마다 1부터 매기는 번호(no) · 글방 분류(category). 예전 글은 올린 순서대로 번호를 채운다
+		await s`ALTER TABLE bbs_posts ADD COLUMN IF NOT EXISTS no INTEGER`;
+		await s`ALTER TABLE bbs_posts ADD COLUMN IF NOT EXISTS category TEXT`;
+		await s`UPDATE bbs_posts p SET no = x.rn
+			FROM (SELECT id, row_number() OVER (PARTITION BY board ORDER BY id) AS rn FROM bbs_posts) x
+			WHERE p.id = x.id AND p.no IS NULL`;
+		await s`CREATE UNIQUE INDEX IF NOT EXISTS bbs_posts_board_no ON bbs_posts (board, no)`;
 		await s`DROP TABLE IF EXISTS bbs_login_fail`;
 		await s`CREATE TABLE IF NOT EXISTS bbs_login_try (
 			id BIGSERIAL PRIMARY KEY,
@@ -44,19 +51,20 @@ async function q(): Promise<NeonQueryFunction<false, false>> {
 
 type Raw = Record<string, unknown>;
 const row = (r: Raw): BbsRow => ({
-	id: Number(r.id),
+	id: Number(r.no),
 	board: r.board as BoardKey,
 	title: String(r.title),
 	youtube: (r.youtube as string | null) ?? null,
 	artist: (r.artist as string | null) ?? null,
+	category: (r.category as string | null) ?? null,
 	created: new Date(r.created as string).toISOString(),
 	hits: Number(r.hits)
 });
 
 export async function listPosts(board: BoardKey): Promise<BbsRow[]> {
 	const s = await q();
-	const rows = (await s`SELECT id, board, title, youtube, artist, created, hits
-		FROM bbs_posts WHERE board = ${board} ORDER BY id DESC LIMIT 200`) as Raw[];
+	const rows = (await s`SELECT no, board, title, youtube, artist, category, created, hits
+		FROM bbs_posts WHERE board = ${board} ORDER BY no DESC LIMIT 200`) as Raw[];
 	return rows.map(row);
 }
 
@@ -69,13 +77,13 @@ export async function getPost(
 	const s = await q();
 	const rows = (
 		hit
-			? await s`UPDATE bbs_posts SET hits = hits + 1 WHERE board = ${board} AND id = ${id} RETURNING *`
-			: await s`SELECT * FROM bbs_posts WHERE board = ${board} AND id = ${id}`
+			? await s`UPDATE bbs_posts SET hits = hits + 1 WHERE board = ${board} AND no = ${id} RETURNING *`
+			: await s`SELECT * FROM bbs_posts WHERE board = ${board} AND no = ${id}`
 	) as Raw[];
 	if (!rows[0]) return null;
 	const post: BbsPost = { ...row(rows[0]), body: String(rows[0].body) };
-	const [o] = (await s`SELECT max(id) AS id FROM bbs_posts WHERE board = ${board} AND id < ${id}`) as Raw[];
-	const [n] = (await s`SELECT min(id) AS id FROM bbs_posts WHERE board = ${board} AND id > ${id}`) as Raw[];
+	const [o] = (await s`SELECT max(no) AS id FROM bbs_posts WHERE board = ${board} AND no < ${id}`) as Raw[];
+	const [n] = (await s`SELECT min(no) AS id FROM bbs_posts WHERE board = ${board} AND no > ${id}`) as Raw[];
 	return { post, older: o?.id != null ? Number(o.id) : null, newer: n?.id != null ? Number(n.id) : null };
 }
 
@@ -85,16 +93,20 @@ export async function createPost(p: {
 	body: string;
 	youtube: string | null;
 	artist: string | null;
+	category: string | null;
 }): Promise<number> {
 	const s = await q();
-	const [r] = (await s`INSERT INTO bbs_posts (board, title, body, youtube, artist)
-		VALUES (${p.board}, ${p.title}, ${p.body}, ${p.youtube}, ${p.artist}) RETURNING id`) as Raw[];
-	return Number(r.id);
+	// 번호는 그 게시판의 마지막 번호 + 1 (시삽 혼자 쓰므로 동시에 쓸 일은 없다. 겹치면 고유 색인이 막는다)
+	const [r] = (await s`INSERT INTO bbs_posts (board, no, title, body, youtube, artist, category)
+		SELECT ${p.board}, coalesce(max(no), 0) + 1, ${p.title}, ${p.body}, ${p.youtube}, ${p.artist}, ${p.category}
+		FROM bbs_posts WHERE board = ${p.board}
+		RETURNING no`) as Raw[];
+	return Number(r.no);
 }
 
 export async function deletePost(board: BoardKey, id: number): Promise<boolean> {
 	const s = await q();
-	const rows = (await s`DELETE FROM bbs_posts WHERE board = ${board} AND id = ${id} RETURNING id`) as Raw[];
+	const rows = (await s`DELETE FROM bbs_posts WHERE board = ${board} AND no = ${id} RETURNING no`) as Raw[];
 	return rows.length > 0;
 }
 
@@ -103,7 +115,7 @@ export async function allRowsSafe(): Promise<BbsRow[]> {
 	if (!dbConfigured()) return [];
 	try {
 		const s = await q();
-		return ((await s`SELECT id, board, title, youtube, artist, created, hits FROM bbs_posts ORDER BY id DESC LIMIT 1000`) as Raw[]).map(row);
+		return ((await s`SELECT no, board, title, youtube, artist, category, created, hits FROM bbs_posts ORDER BY board, no DESC LIMIT 1000`) as Raw[]).map(row);
 	} catch {
 		return [];
 	}
