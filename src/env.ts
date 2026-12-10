@@ -7,7 +7,7 @@ export const variables = defineEnvVars({
 		schema: (v) => v || undefined
 	},
 	ADMIN_PASSWORD: {
-		description: '시삽 로그인 비밀번호(8자 이상). 없으면 글쓰기가 꺼진다',
+		description: '시삽 로그인 비밀번호(12자 이상). 없으면 글쓰기가 꺼진다',
 		schema: (v) => v || undefined
 	}
 });

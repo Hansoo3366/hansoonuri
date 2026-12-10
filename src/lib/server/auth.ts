@@ -10,7 +10,7 @@ const COOKIE = 'hn_sysop';
 const DAYS = 30;
 const enc = new TextEncoder();
 
-export const loginEnabled = (): boolean => (env.ADMIN_PASSWORD ?? '').length >= 8;
+export const loginEnabled = (): boolean => (env.ADMIN_PASSWORD ?? '').length >= 12;
 
 async function hmac(data: string): Promise<string> {
 	const key = await crypto.subtle.importKey(

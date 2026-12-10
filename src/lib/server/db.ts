@@ -27,6 +27,8 @@ async function q(): Promise<NeonQueryFunction<false, false>> {
 			hits INTEGER NOT NULL DEFAULT 0
 		)`;
 		await s`CREATE INDEX IF NOT EXISTS bbs_posts_board_id ON bbs_posts (board, id DESC)`;
+		await s`CREATE TABLE IF NOT EXISTS bbs_login_fail (ip TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now())`;
+		await s`CREATE INDEX IF NOT EXISTS bbs_login_fail_at ON bbs_login_fail (at)`;
 	})().catch((e: unknown) => {
 		ready = null;
 		throw e;
@@ -100,4 +102,24 @@ export async function allRowsSafe(): Promise<BbsRow[]> {
 	} catch {
 		return [];
 	}
+}
+
+/** 로그인 틀린 횟수 제한(15분 창): 한 IP 5번, 전체 20번을 넘으면 잠근다. 함수 인스턴스가 여러 개여도 DB 로 센다 */
+const FAIL_WINDOW = '15 minutes';
+const FAIL_PER_IP = 5;
+const FAIL_TOTAL = 20;
+
+export async function loginLocked(ip: string): Promise<boolean> {
+	const s = await q();
+	const [r] = (await s`SELECT
+		count(*) FILTER (WHERE ip = ${ip}) AS mine,
+		count(*) AS total
+		FROM bbs_login_fail WHERE at > now() - ${FAIL_WINDOW}::interval`) as Raw[];
+	return Number(r.mine) >= FAIL_PER_IP || Number(r.total) >= FAIL_TOTAL;
+}
+
+export async function recordLoginFail(ip: string): Promise<void> {
+	const s = await q();
+	await s`INSERT INTO bbs_login_fail (ip) VALUES (${ip})`;
+	await s`DELETE FROM bbs_login_fail WHERE at < now() - interval '1 day'`;
 }

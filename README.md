@@ -99,7 +99,7 @@ WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면
 
 작업실(`/bbs`)은 `content/portfolio.json`에서 나오고, **글방(`/board/article`) · 음악감상실(`/board/music`)** 은 Neon Postgres(Vercel 마켓플레이스, `DATABASE_URL`)에 저장한다. 표는 처음 쓸 때 저절로 만들어진다.
 
-1. 비밀번호 정하기(8자 이상): `vercel env add ADMIN_PASSWORD` (production · preview · development 모두), 로컬은 `.env.local`에 `ADMIN_PASSWORD=...` 한 줄
+1. 비밀번호 정하기(12자 이상): `vercel env add ADMIN_PASSWORD` (production · preview · development 모두), 로컬은 `.env.local`에 `ADMIN_PASSWORD=...` 한 줄
 2. 게시판 화면 명령줄에서 `LOGIN` → 비밀번호 → 로그인 30일 유지(`LOGOUT`으로 해제)
 3. 글방 · 음악감상실에서 `W` → 줄 편집기
    - 글방: 제목 → 본문을 한 줄씩(빈 줄 = 문단) → `.` 만 입력해 끝 → `Y` 저장
