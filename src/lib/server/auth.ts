@@ -8,6 +8,9 @@ import type { Cookies } from '@sveltejs/kit';
 
 const COOKIE = 'hn_sysop';
 const DAYS = 30;
+/** 한 번 로그인에 성공한 기기 표시(1년, 로그아웃해도 남음). 사이트 전체 시도 간격 제한을 건너뛴다 */
+const DEVICE = 'hn_dev';
+const DEVICE_DAYS = 365;
 const enc = new TextEncoder();
 
 export const loginEnabled = (): boolean => (env.ADMIN_PASSWORD ?? '').length >= 12;
@@ -38,12 +41,20 @@ async function same(a: string, b: string): Promise<boolean> {
 }
 
 export async function isAdmin(cookies: Cookies): Promise<boolean> {
-	if (!loginEnabled()) return false;
-	const c = cookies.get(COOKIE);
+	return loginEnabled() && signed(cookies, COOKIE, '');
+}
+
+/** 서명된 exp.sig 쿠키 확인(용도별로 다른 접두어로 서명) */
+async function signed(cookies: Cookies, name: string, use: string): Promise<boolean> {
+	const c = cookies.get(name);
 	if (!c) return false;
 	const [exp, sig] = c.split('.');
 	if (!exp || !sig || Number(exp) < Date.now()) return false;
-	return same(sig, await hmac(exp));
+	return same(sig, await hmac(`${use}${exp}`));
+}
+
+export async function trustedDevice(cookies: Cookies): Promise<boolean> {
+	return loginEnabled() && signed(cookies, DEVICE, 'device:');
 }
 
 export async function login(password: string, cookies: Cookies, secure: boolean): Promise<boolean> {
@@ -56,6 +67,14 @@ export async function login(password: string, cookies: Cookies, secure: boolean)
 		sameSite: 'strict',
 		secure,
 		maxAge: DAYS * 86400
+	});
+	const dexp = String(Date.now() + DEVICE_DAYS * 864e5);
+	cookies.set(DEVICE, `${dexp}.${await hmac(`device:${dexp}`)}`, {
+		path: '/api/login',
+		httpOnly: true,
+		sameSite: 'strict',
+		secure,
+		maxAge: DEVICE_DAYS * 86400
 	});
 	return true;
 }

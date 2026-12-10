@@ -114,7 +114,8 @@ export async function allRowsSafe(): Promise<BbsRow[]> {
  * "받아 줄지"를 정하고 받아 준 시도만 적는다(동시에 보내도 한도를 못 넘음). 맞으면 그 기록은 지운다.
  * - 한 곳(IPv4 주소 · IPv6 /64)에서 15분에 5번까지
  * - 전체로 15분에 20번을 넘으면, 사이트 전체에서 시도 사이 최소 간격 3초(DB 기준)
- *   → 여러 곳에서 대입해도 하루 최대 약 2만 8천 번. 주인은 잠기지 않고 몇 초 뒤 다시 하면 된다
+ *   → 여러 곳에서 대입해도 하루 최대 약 2만 8천 번
+ * - 전에 로그인에 성공한 기기(trusted, 서명 쿠키)는 전체 간격 제한을 건너뛴다 → 남이 주인을 막지 못함
  */
 export function ipKey(ip: string): string {
 	if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip.replace(/^::ffff:/, '');
@@ -125,7 +126,7 @@ export function ipKey(ip: string): string {
 	return `${full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
-export async function beginLoginTry(ip: string): Promise<number | null> {
+export async function beginLoginTry(ip: string, trusted: boolean): Promise<number | null> {
 	const s = await q();
 	const key = ipKey(ip);
 	const [, ins] = (await s.transaction((t) => [
@@ -133,7 +134,8 @@ export async function beginLoginTry(ip: string): Promise<number | null> {
 		t`INSERT INTO bbs_login_try (ip) SELECT ${key} WHERE
 			(SELECT count(*) FROM bbs_login_try WHERE ip = ${key} AND at > now() - interval '15 minutes') < 5
 			AND (
-				(SELECT count(*) FROM bbs_login_try WHERE at > now() - interval '15 minutes') < 20
+				${trusted}::boolean
+				OR (SELECT count(*) FROM bbs_login_try WHERE at > now() - interval '15 minutes') < 20
 				OR coalesce((SELECT max(at) FROM bbs_login_try), '-infinity') < now() - interval '3 seconds'
 			)
 			RETURNING id`

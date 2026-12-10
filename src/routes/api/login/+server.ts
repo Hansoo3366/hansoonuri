@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { isAdmin, login, loginEnabled, logout } from '#lib/server/auth.ts';
+import { isAdmin, login, loginEnabled, logout, trustedDevice } from '#lib/server/auth.ts';
 import { beginLoginTry, dbConfigured, endLoginTry } from '#lib/server/db.ts';
 import type { RequestHandler } from './$types';
 
@@ -12,7 +12,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 	if (!loginEnabled()) return json({ ok: false, reason: 'disabled' }, { status: 503 });
 	// 횟수를 셀 DB 가 없으면 로그인도 막는다(지연만으로는 동시에 여러 번 넣는 것을 못 막음)
 	if (!dbConfigured()) return json({ ok: false, reason: 'disabled' }, { status: 503 });
-	const id = await beginLoginTry(getClientAddress());
+	const id = await beginLoginTry(getClientAddress(), await trustedDevice(cookies));
 	if (id === null) return json({ ok: false, reason: 'locked' }, { status: 429 });
 	const body = (await request.json().catch(() => ({}))) as { password?: unknown };
 	const ok =
