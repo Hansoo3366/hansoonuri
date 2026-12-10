@@ -107,6 +107,17 @@
 						<dd>{v}</dd>
 					{/each}
 				</dl>
+				{#each about.sections ?? [] as sec (sec.title)}
+					<section class="sec">
+						<h3>{sec.title}</h3>
+						{#if sec.text}<p>{sec.text}</p>{/if}
+						{#if sec.items?.length}
+							<ul>
+								{#each sec.items as it, i (i)}<li>{it}</li>{/each}
+							</ul>
+						{/if}
+					</section>
+				{/each}
 			</section>
 		{:else if writer.board || isBoard}
 			<BbsView />
@@ -186,7 +197,8 @@
 					<a class="key" href={keyHref('h')} onclick={(e) => go(e, 'h')}><b>H</b> 도움말</a>
 				{:else if reading}
 					<button class="key" type="button" onclick={() => run('n')}><b>N</b> 다음 글</button>
-					{#if admin}<button class="key" type="button" onclick={() => run('d')}><b>D</b> 지우기</button>{/if}
+					{#if admin}<button class="key" type="button" onclick={() => run('e')}><b>E</b> 고치기</button
+						><button class="key" type="button" onclick={() => run('d')}><b>D</b> 지우기</button>{/if}
 				{/if}
 				{#if isBoard && admin}
 					<button class="key" type="button" onclick={() => run('w')}><b>W</b> 글쓰기</button>

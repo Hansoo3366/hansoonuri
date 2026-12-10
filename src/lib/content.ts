@@ -58,6 +58,7 @@ export interface Portfolio {
 		joined: string;
 		grade: string;
 		lines: [string, string][];
+		sections?: DocSection[];
 	};
 	contact: { email: string; note: string; links: LinkItem[]; notice: string };
 	posts: Post[];
@@ -149,6 +150,7 @@ const aboutDoc: Doc = {
 	title: profile.name,
 	meta: `ID ${profile.id} · 생년월 ${profile.joined} · 등급 ${profile.grade}`,
 	lines: profile.lines,
+	sections: profile.sections,
 	links: [],
 	images: [],
 	description: profile.lines.map((l) => l[1]).join(' ')

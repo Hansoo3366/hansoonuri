@@ -104,6 +104,17 @@ export async function createPost(p: {
 	return Number(r.no);
 }
 
+export async function updatePost(
+	id: number,
+	p: { board: BoardKey; title: string; body: string; youtube: string | null; artist: string | null; category: string | null }
+): Promise<boolean> {
+	const s = await q();
+	const rows = (await s`UPDATE bbs_posts
+		SET title = ${p.title}, body = ${p.body}, youtube = ${p.youtube}, artist = ${p.artist}, category = ${p.category}
+		WHERE board = ${p.board} AND no = ${id} RETURNING no`) as Raw[];
+	return rows.length > 0;
+}
+
 export async function deletePost(board: BoardKey, id: number): Promise<boolean> {
 	const s = await q();
 	const rows = (await s`DELETE FROM bbs_posts WHERE board = ${board} AND no = ${id} RETURNING no`) as Raw[];

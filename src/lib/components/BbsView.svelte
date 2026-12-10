@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { synth } from '#lib/audio/synth.ts';
 	/** 글방 · 음악감상실: 목록(분류 · 가수 골라 보기) · 읽기 · 글쓰기(옛날 편집기) 화면 */
 	import { page } from '$app/state';
 	import { profile } from '#lib/content.ts';
@@ -64,7 +65,13 @@
 		if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
 			e.preventDefault();
 			void submitWrite();
+			return;
 		}
+		if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+		// 편집기도 타자기 소리: 글쇠 딱, 띄어쓰기 툭, 줄바꿈 띵-드르륵
+		if (e.key === 'Enter') synth.carriage();
+		else if (e.key === ' ') synth.key('space');
+		else if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Process') synth.key();
 	}
 
 	/** 편집기가 열리면 첫 칸에 커서 */
@@ -78,7 +85,7 @@
 	{@const b = BOARDS[writer.board]}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section class="ed" aria-label="{b.name} 글쓰기" onkeydown={edKey}>
-		<div class="bar"><span>[편집기] {b.title} · 새 글</span><span>Ctrl+Enter 저장 · Esc 취소</span></div>
+		<div class="bar"><span>[편집기] {b.title} · {writer.editing ? `${writer.editing}번 고치기` : '새 글'}</span><span>Ctrl+Enter 저장 · Esc 취소</span></div>
 		<div class="ed-fields">
 			{#if writer.board === 'music'}
 				<label

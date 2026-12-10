@@ -15,7 +15,7 @@ import type { Engine } from './three/engine';
 import type { PropKey } from './three/roomEggs';
 import { egg, eggInput, endEgg, SECRET_KEY, secretCommand } from './eggs.svelte';
 import { aboutHref, bbsHref, boardHref, boardPostHref, docHref, homeHref } from './paths';
-import type { BbsRow, BoardKey } from './boards';
+import type { BbsPost, BbsRow, BoardKey } from './boards';
 import {
 	askPassword,
 	cancelWrite,
@@ -711,6 +711,15 @@ function boardCommand(v: string): boolean {
 		if (v === 'n') {
 			if (read?.older) navLateral(boardPostHref(at.board, read.older));
 			else say('마지막 글입니다.');
+			return true;
+		}
+		if (v === 'e' || v === 'edit' || v === '고치기') {
+			const post = (page.data.read as { post?: BbsPost } | undefined)?.post;
+			if (!admin) say('시삽만 고칠 수 있습니다.');
+			else if (post) {
+				startWrite(at.board, post);
+				say('');
+			}
 			return true;
 		}
 		if (v === 'd' || v === 'del') {

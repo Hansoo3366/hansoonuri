@@ -4,7 +4,7 @@
  * 음악은 유튜브 주소만 넣으면 제목 · 가수를 채워 준다.
  */
 import { invalidateAll } from '$app/navigation';
-import { DEFAULT_CATEGORY, LIMITS, youtubeId, type BoardKey } from './boards';
+import { DEFAULT_CATEGORY, LIMITS, youtubeId, type BbsPost, type BoardKey } from './boards';
 import { synth } from './audio/synth';
 
 interface WriterState {
@@ -19,6 +19,8 @@ interface WriterState {
 	saving: boolean;
 	/** 유튜브 정보 불러오는 중 */
 	looking: boolean;
+	/** 고치는 중인 글 번호(새 글이면 null) */
+	editing: number | null;
 }
 
 export const writer: WriterState = $state({
@@ -30,7 +32,8 @@ export const writer: WriterState = $state({
 	body: '',
 	note: '',
 	saving: false,
-	looking: false
+	looking: false,
+	editing: null
 });
 
 export const sysop = $state({
@@ -40,13 +43,15 @@ export const sysop = $state({
 	confirmDelete: null as { board: BoardKey; id: number } | null
 });
 
-export function startWrite(board: BoardKey): void {
+/** 편집기 열기. from 을 주면 그 글을 고친다 */
+export function startWrite(board: BoardKey, from?: BbsPost): void {
 	writer.board = board;
-	writer.youtube = '';
-	writer.title = '';
-	writer.artist = '';
-	writer.category = DEFAULT_CATEGORY;
-	writer.body = '';
+	writer.editing = from?.id ?? null;
+	writer.youtube = from?.youtube ? `https://youtu.be/${from.youtube}` : '';
+	writer.title = from?.title ?? '';
+	writer.artist = from?.artist ?? '';
+	writer.category = from?.category || DEFAULT_CATEGORY;
+	writer.body = from?.body ?? '';
 	writer.note = '';
 	writer.saving = false;
 	writer.looking = false;
@@ -54,6 +59,7 @@ export function startWrite(board: BoardKey): void {
 
 export function cancelWrite(): void {
 	writer.board = null;
+	writer.editing = null;
 }
 
 /** 명령줄 이름표 */
@@ -116,8 +122,9 @@ export async function saveWrite(): Promise<{ board: BoardKey; id: number } | nul
 	writer.saving = true;
 	writer.note = '저장 중...';
 	try {
-		const res = await fetch(`/api/board/${b}`, {
-			method: 'POST',
+		const editing = writer.editing;
+		const res = await fetch(editing ? `/api/board/${b}/${editing}` : `/api/board/${b}`, {
+			method: editing ? 'PATCH' : 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				title: writer.title,
@@ -135,6 +142,9 @@ export async function saveWrite(): Promise<{ board: BoardKey; id: number } | nul
 		}
 		synth.chime();
 		writer.board = null;
+		writer.editing = null;
+		// 고친 글은 같은 주소라 다시 불러와야 바뀐 내용이 보인다
+		if (editing) await invalidateAll();
 		return { board: b, id: data.id };
 	} catch {
 		writer.note = '저장하지 못했습니다: 통신 오류';

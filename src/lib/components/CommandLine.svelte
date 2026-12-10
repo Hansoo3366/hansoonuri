@@ -49,7 +49,7 @@
 		const v = value;
 		value = '';
 		synth.unlock();
-		synth.key();
+		synth.carriage();
 		run(v);
 	}
 </script>
@@ -72,7 +72,8 @@
 			aria-describedby={hint ? `${id}-hint` : undefined}
 			onkeydown={(e) => {
 				caps = e.getModifierState?.('CapsLock') ?? false;
-				if (e.key.length === 1 || e.key === 'Backspace') synth.key();
+				if (e.key === ' ') synth.key('space');
+				else if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Process') synth.key();
 			}}
 		/>
 	</form>

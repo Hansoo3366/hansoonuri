@@ -159,16 +159,62 @@ class Synth {
 		this.noiseBurst(t + 0.05, 0.6, 0.05, 'highpass', 3200, 0.7);
 	}
 
-	/** 기계식 키 클릭 */
-	key(): void {
+	/** 타격음: 바로 최대 크기로 시작해 빠르게 사라지는 잡음(타자기 활자가 종이를 때리는 소리) */
+	private strike(start: number, decay: number, vol: number, filter: BiquadFilterType, freq: number, q = 1): void {
+		const c = this.ctx;
+		if (!c || !this.master || !this.noise) return;
+		const src = c.createBufferSource();
+		src.buffer = this.noise;
+		const f = c.createBiquadFilter();
+		f.type = filter;
+		f.frequency.value = freq;
+		f.Q.value = q;
+		const g = c.createGain();
+		g.gain.setValueAtTime(vol, start);
+		g.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+		src.connect(f).connect(g).connect(this.master);
+		src.start(start, Math.random());
+		src.stop(start + decay + 0.02);
+	}
+
+	/** 타자기 글쇠: 딱(활자가 종이를 때림) + 툭(몸통 울림). space 는 둔하게 */
+	key(kind: 'char' | 'space' = 'char'): void {
 		const c = this.ctx;
 		if (!c) return;
 		const t = c.currentTime;
-		const r = 0.85 + Math.random() * 0.3;
-		this.noiseBurst(t, 0.028, 0.22, 'highpass', 2600 * r, 0.9);
-		this.noiseBurst(t + 0.004, 0.05, 0.14, 'bandpass', 900 * r, 2.5);
-		const o = this.tone(180 * r, t, 0.035, 0.12, 'triangle');
-		o?.frequency.exponentialRampToValueAtTime(80, t + 0.035);
+		const r = 0.9 + Math.random() * 0.2;
+		if (kind === 'char') {
+			this.strike(t, 0.035, 0.55, 'bandpass', 3400 * r, 1.4);
+			this.strike(t, 0.012, 0.35, 'highpass', 6000, 0.7);
+		}
+		this.strike(t + 0.002, kind === 'space' ? 0.09 : 0.06, kind === 'space' ? 0.5 : 0.32, 'lowpass', 520 * r, 1.2);
+		const o = this.tone(kind === 'space' ? 95 : 140 * r, t, 0.05, 0.16, 'sine');
+		o?.frequency.exponentialRampToValueAtTime(55, t + 0.05);
+	}
+
+	/** 타자기 줄 끝: 종 '띵' + 캐리지가 돌아가는 드르륵 */
+	carriage(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		if (!this.master) return;
+		for (const [f, v] of [
+			[2093, 0.07],
+			[4186, 0.025],
+			[6280, 0.008]
+		]) {
+			const o = c.createOscillator();
+			const g = c.createGain();
+			o.frequency.value = f;
+			g.gain.setValueAtTime(v, t);
+			g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+			o.connect(g).connect(this.master);
+			o.start(t);
+			o.stop(t + 0.62);
+		}
+		const n = this.noiseBurst(t + 0.08, 0.22, 0.12, 'bandpass', 1400, 1.5);
+		n?.f.frequency.linearRampToValueAtTime(700, t + 0.3);
+		this.strike(t + 0.3, 0.08, 0.45, 'lowpass', 400, 1);
 	}
 
 	/** CRT 전원: 쿵 + 디가우스 웅- + 아주 약한 고주파 */
