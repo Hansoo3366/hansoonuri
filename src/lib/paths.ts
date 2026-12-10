@@ -4,6 +4,7 @@ import type { Doc } from './content';
 
 export const homeHref = () => resolve('/');
 export const bbsHref = () => resolve('/bbs');
+export const aboutHref = () => resolve('/about');
 
 export function docHref(d: Doc) {
 	switch (d.kind) {

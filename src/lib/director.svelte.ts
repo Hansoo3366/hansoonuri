@@ -14,7 +14,7 @@ import { synth } from './audio/synth';
 import type { Engine } from './three/engine';
 import type { PropKey } from './three/roomEggs';
 import { egg, eggInput, endEgg, SECRET_KEY, secretCommand } from './eggs.svelte';
-import { bbsHref, boardHref, boardPostHref, docHref, homeHref } from './paths';
+import { aboutHref, bbsHref, boardHref, boardPostHref, docHref, homeHref } from './paths';
 import type { BbsRow, BoardKey } from './boards';
 import {
 	askPassword,
@@ -60,7 +60,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export function targetOf(path: string, gl = app.gl): Target {
 	const p = path.replace(/\/+$/, '') || '/';
 	if (p === '/') return { mode: gl ? 'room' : 'screen', key: null };
-	if (p === '/bbs') return { mode: 'screen', key: null };
+	if (p === '/bbs' || p === '/about') return { mode: 'screen', key: null };
 	const d = docByPath(p);
 	return d ? { mode: 'cyber', key: d.key } : { mode: 'screen', key: null };
 }
@@ -622,6 +622,12 @@ export function openKey(key: string): void {
 	}
 	if (app.mode === 'room' || app.busy) return;
 	say('');
+	// 자기소개는 3D 로 날아가지 않고 게시판 화면의 탭으로 연다
+	if (d.kind === 'about') {
+		if (app.mode === 'cyber') navLateral(aboutHref());
+		else goBoard('about');
+		return;
+	}
 	if (app.mode === 'cyber') {
 		if (app.cur === d.key) {
 			if (app.secret) void leaveSecret();
@@ -639,7 +645,7 @@ function boardAt(): { board: BoardKey; id: number | null } | null {
 	return { board, id: page.params.id ? Number(page.params.id) : null };
 }
 
-const BOARD_WORDS: Record<string, 'work' | BoardKey> = {
+const BOARD_WORDS: Record<string, 'work' | 'about' | BoardKey> = {
 	work: 'work',
 	작업실: 'work',
 	blog: 'article',
@@ -649,12 +655,15 @@ const BOARD_WORDS: Record<string, 'work' | BoardKey> = {
 	music: 'music',
 	음악: 'music',
 	노래: 'music',
-	음악감상실: 'music'
+	음악감상실: 'music',
+	about: 'about',
+	profile: 'about',
+	자기소개: 'about'
 };
 
 /** 게시판 메뉴(작업실 · 글방 · 음악감상실) 사이 이동 */
-export function goBoard(to: 'work' | BoardKey) {
-	const href = to === 'work' ? bbsHref() : boardHref(to);
+export function goBoard(to: 'work' | 'about' | BoardKey) {
+	const href = to === 'work' ? bbsHref() : to === 'about' ? aboutHref() : boardHref(to);
 	if (page.url.pathname === href) return;
 	if (boardAt()) navLateral(href);
 	else navDeeper(href);
@@ -753,6 +762,10 @@ export function back(): void {
 		sysop.asking = false;
 		sysop.confirmDelete = null;
 		say('');
+		return;
+	}
+	if (app.mode === 'screen' && page.url.pathname === aboutHref()) {
+		void goto(bbsHref(), { replace: true, reset: false });
 		return;
 	}
 	const at = app.mode === 'screen' ? boardAt() : null;

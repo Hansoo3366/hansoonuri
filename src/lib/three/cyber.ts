@@ -678,7 +678,8 @@ export class CyberScene {
 		const dimLine = new THREE.LineBasicMaterial({ color: 0x3050e0, toneMapped: false });
 		const stemMat = new THREE.LineBasicMaterial({ color: HDR(0x55ffff, 1.6), toneMapped: false });
 		const unit = new THREE.PlaneGeometry(1, 1);
-		[...allDocs, SECRET_DOC].forEach((doc, i) => {
+		// 자기소개는 게시판 화면의 탭이라 3D 패널을 만들지 않는다
+		[...allDocs.filter((d) => d.kind !== 'about'), SECRET_DOC].forEach((doc, i) => {
 			const { x, z, ry } = this.panelPlacement(i, doc);
 			const secret = doc.key === SECRET_KEY;
 			const y = this.CY + (secret ? SECRET_LIFT : 0);

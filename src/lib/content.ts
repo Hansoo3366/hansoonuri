@@ -147,7 +147,7 @@ const aboutDoc: Doc = {
 	path: '/about',
 	where: '자기소개 (go PROFILE)',
 	title: profile.name,
-	meta: `ID ${profile.id} · 가입 ${profile.joined} · 등급 ${profile.grade}`,
+	meta: `ID ${profile.id} · 생년월 ${profile.joined} · 등급 ${profile.grade}`,
 	lines: profile.lines,
 	links: [],
 	images: [],
