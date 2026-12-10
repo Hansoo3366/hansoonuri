@@ -49,7 +49,9 @@
 	function clearAll() {
 		timers.forEach(clearTimeout);
 		timers = [];
-		cancelAnimationFrame(raf);
+		// 서버에서 그릴 때(SSR)도 onDestroy 가 불리므로 브라우저 전용 함수는 확인하고 쓴다
+		if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+		raf = 0;
 	}
 
 	/** 버퍼링 막대: 중간중간 멈칫하며 0 → 100% */
