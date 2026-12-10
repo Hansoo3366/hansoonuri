@@ -17,6 +17,7 @@
 	import { boardFilterHref, boardPostHref } from '#lib/paths.ts';
 	import { run, submitWrite } from '#lib/director.svelte.ts';
 	import Player from './Player.svelte';
+	import { CHIP_MAX, visibleChips } from '#lib/filters.ts';
 
 	type ListData = { board: BoardInfo; rows: BbsRow[]; failed: boolean };
 	type ReadData = { board: BoardInfo; post: BbsPost; older: number | null; newer: number | null };
@@ -42,6 +43,8 @@
 		return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
 	});
 	const sel = $derived(page.url.searchParams.get(fKey));
+	let moreOpen = $state(false);
+	const chips = $derived(visibleChips(groups, sel, moreOpen));
 	const shown = $derived(sel ? (list?.rows ?? []).filter((r) => groupOf(r) === sel) : (list?.rows ?? []));
 
 	// ---------------------------------------------------------- 편집기
@@ -171,11 +174,16 @@
 			<a href={boardFilterHref(list.board.key, fKey, null)} class:on={!sel} aria-current={!sel ? 'true' : undefined} data-sveltekit-noscroll
 				>전체 <small>{list.rows.length}</small></a
 			>
-			{#each groups as [g, n] (g)}
+			{#each chips as [g, n] (g)}
 				<a href={boardFilterHref(list.board.key, fKey, g)} class:on={sel === g} aria-current={sel === g ? 'true' : undefined} data-sveltekit-noscroll
 					>{g} <small>{n}</small></a
 				>
 			{/each}
+			{#if groups.length > CHIP_MAX}
+				<button type="button" class="more" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}
+					>{moreOpen ? '접기' : `더보기 +${groups.length - CHIP_MAX}`}</button
+				>
+			{/if}
 		</nav>
 	{/if}
 	<div class="list">

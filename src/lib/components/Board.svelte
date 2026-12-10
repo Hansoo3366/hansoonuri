@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CHIP_MAX, visibleChips } from '#lib/filters.ts';
 	import { app } from '#lib/app.svelte.ts';
 	import { page } from '$app/state';
 	import { back, goBoard, openKey, pageMove, run } from '#lib/director.svelte.ts';
@@ -41,11 +42,13 @@
 
 	/** 작업실 분류별로 보기(고르면 쪽 나눔 없이 그 분류만 모두) */
 	let workCat: string | null = $state(null);
+	let workMore = $state(false);
 	const workCats = (() => {
 		const m: Record<string, number> = {};
 		for (const r of all) m[r.post.category] = (m[r.post.category] ?? 0) + 1;
 		return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
 	})();
+	const workChips = $derived(visibleChips(workCats, workCat, workMore));
 	const rows = $derived(
 		workCat
 			? all.filter((r) => r.post.category === workCat)
@@ -98,11 +101,16 @@
 					<button type="button" class:on={!workCat} aria-pressed={!workCat} onclick={() => (workCat = null)}
 						>전체 <small>{postDocs.length}</small></button
 					>
-					{#each workCats as [c, n] (c)}
+					{#each workChips as [c, n] (c)}
 						<button type="button" class:on={workCat === c} aria-pressed={workCat === c} onclick={() => (workCat = c)}
 							>{c} <small>{n}</small></button
 						>
 					{/each}
+					{#if workCats.length > CHIP_MAX}
+						<button type="button" class="more" aria-expanded={workMore} onclick={() => (workMore = !workMore)}
+							>{workMore ? '접기' : `더보기 +${workCats.length - CHIP_MAX}`}</button
+						>
+					{/if}
 				</div>
 			{/if}
 			{#if site.notice}<p class="notice">{site.notice}</p>{/if}

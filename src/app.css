@@ -453,6 +453,10 @@ html.nogl .loader {
 	color: var(--cyan);
 	outline: none;
 }
+.filters .more {
+	border-style: dashed;
+	color: var(--cyan);
+}
 .filters a.on,
 .filters button.on {
 	background: var(--cyan);
