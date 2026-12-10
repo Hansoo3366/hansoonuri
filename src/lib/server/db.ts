@@ -27,8 +27,13 @@ async function q(): Promise<NeonQueryFunction<false, false>> {
 			hits INTEGER NOT NULL DEFAULT 0
 		)`;
 		await s`CREATE INDEX IF NOT EXISTS bbs_posts_board_id ON bbs_posts (board, id DESC)`;
-		await s`CREATE TABLE IF NOT EXISTS bbs_login_fail (ip TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now())`;
-		await s`CREATE INDEX IF NOT EXISTS bbs_login_fail_at ON bbs_login_fail (at)`;
+		await s`DROP TABLE IF EXISTS bbs_login_fail`;
+		await s`CREATE TABLE IF NOT EXISTS bbs_login_try (
+			id BIGSERIAL PRIMARY KEY,
+			ip TEXT NOT NULL,
+			at TIMESTAMPTZ NOT NULL DEFAULT now()
+		)`;
+		await s`CREATE INDEX IF NOT EXISTS bbs_login_try_at ON bbs_login_try (at)`;
 	})().catch((e: unknown) => {
 		ready = null;
 		throw e;
@@ -104,22 +109,35 @@ export async function allRowsSafe(): Promise<BbsRow[]> {
 	}
 }
 
-/** 로그인 틀린 횟수 제한(15분 창): 한 IP 5번, 전체 20번을 넘으면 잠근다. 함수 인스턴스가 여러 개여도 DB 로 센다 */
-const FAIL_WINDOW = '15 minutes';
-const FAIL_PER_IP = 5;
-const FAIL_TOTAL = 20;
+/**
+ * 로그인 시도 제한(15분 창). 비밀번호를 확인하기 **전에** 시도를 먼저 적고 같은 트랜잭션에서 센다
+ * (advisory lock 으로 줄 세워서, 동시에 여러 번 보내도 한도를 못 넘는다). 맞으면 그 기록은 지운다.
+ * - 한 IP 5번 넘으면 잠금(429)
+ * - 전체가 많으면 잠그지 않고 느리게만 한다(남이 주인을 잠가 버리지 못하게)
+ */
+const TRY_PER_IP = 5;
+const TRY_TOTAL_SLOW = 20;
 
-export async function loginLocked(ip: string): Promise<boolean> {
+export type LoginTry = { id: number; blocked: boolean; slow: boolean };
+
+export async function beginLoginTry(ip: string): Promise<LoginTry> {
 	const s = await q();
-	const [r] = (await s`SELECT
-		count(*) FILTER (WHERE ip = ${ip}) AS mine,
-		count(*) AS total
-		FROM bbs_login_fail WHERE at > now() - ${FAIL_WINDOW}::interval`) as Raw[];
-	return Number(r.mine) >= FAIL_PER_IP || Number(r.total) >= FAIL_TOTAL;
+	const [, ins, cnt] = (await s.transaction((t) => [
+		t`SELECT pg_advisory_xact_lock(7311)`,
+		t`INSERT INTO bbs_login_try (ip) VALUES (${ip}) RETURNING id`,
+		t`SELECT count(*) FILTER (WHERE ip = ${ip}) AS mine, count(*) AS total
+			FROM bbs_login_try WHERE at > now() - interval '15 minutes'`
+	])) as Raw[][];
+	return {
+		id: Number(ins[0].id),
+		blocked: Number(cnt[0].mine) > TRY_PER_IP,
+		slow: Number(cnt[0].total) > TRY_TOTAL_SLOW
+	};
 }
 
-export async function recordLoginFail(ip: string): Promise<void> {
+/** 맞힌 시도는 지우고, 하루 지난 기록은 청소 */
+export async function endLoginTry(id: number, ok: boolean): Promise<void> {
 	const s = await q();
-	await s`INSERT INTO bbs_login_fail (ip) VALUES (${ip})`;
-	await s`DELETE FROM bbs_login_fail WHERE at < now() - interval '1 day'`;
+	if (ok) await s`DELETE FROM bbs_login_try WHERE id = ${id}`;
+	await s`DELETE FROM bbs_login_try WHERE at < now() - interval '1 day'`;
 }
