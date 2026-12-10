@@ -15,7 +15,7 @@
 	/** 가장자리(유튜브 로고 · 제목 줄 끝)를 조금 잘라 내는 확대 비율 */
 	const ZOOM = 1.08;
 	/** 재생이 시작된 뒤 유튜브 제목 줄이 사라질 때까지 가려 두는 시간 */
-	const HIDE_MS = 3500;
+	const HIDE_MS = 5000;
 
 	interface YtMessage {
 		event?: string;
@@ -32,6 +32,8 @@
 	/** 유튜브가 '재생 중(1)'으로 바뀐 시각. 1 이 아니면 0 */
 	let playingSince = 0;
 	let ready = false;
+	/** 이번 재생에서 소리를 켰는지 */
+	let voiced = false;
 	let needTap = $state(false);
 	let vol = $state(80);
 	let muted = $state(false);
@@ -128,18 +130,14 @@
 		if (phase !== 'idle' && phase !== 'error') return;
 		clearAll();
 		started = true;
+		voiced = false;
 		needTap = false;
 		phase = 'connecting';
 		later(900, () =>
 			buffer(2600, () => {
-				// 받아 둔 영상을 처음부터, 소리를 켜고. 음소거로 미리 돌던 '재생 중' 기록은 지우고 새로 기다린다
-				ytState = -1;
-				playingSince = 0;
-				cmd('seekTo', [0, true]);
-				cmd(muted ? 'mute' : 'unMute');
-				cmd('setVolume', [vol]);
-				cmd('playVideo');
-				// 유튜브가 처음 띄우는 제목 · 아이콘이 사라질 때까지 버퍼링 화면을 그대로 둔다
+				// 되감기(seekTo)는 유튜브 제목 · 버튼을 다시 띄우므로 하지 않는다.
+				// 영상은 iframe 이 뜨자마자 처음부터 돌고 있고(소리는 onState 에서 켬), 유튜브 UI 가 사라질 때까지 가려 둔다
+				if (ytState !== 1) cmd('playVideo');
 				revealWhenPlaying(HIDE_MS);
 			})
 		);
@@ -220,6 +218,12 @@
 		if (s !== 1) playingSince = 0;
 		ytState = s;
 		if (s === 1) needTap = false;
+		// 음소거 자동 재생이 시작되면 바로 소리를 켠다(처음부터 들리게). 화면은 유튜브 UI 가 사라진 뒤에 연다
+		if (s === 1 && !voiced && started) {
+			voiced = true;
+			cmd(muted ? 'mute' : 'unMute');
+			cmd('setVolume', [vol]);
+		}
 		// 보여 주는 중에 유튜브가 스스로 멈추거나(2) 버퍼링(3)하면 곧바로 다시 가린다(유튜브 제목 · 버튼이 뜨므로)
 		if (phase === 'playing' && s === 3) {
 			phase = 'resume';
