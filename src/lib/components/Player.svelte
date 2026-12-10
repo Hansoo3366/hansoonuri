@@ -37,8 +37,6 @@
 	let frame: HTMLIFrameElement | undefined = $state();
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	let raf = 0;
-	let rebufferAt = 0;
-	let rebuffered = false;
 
 	const scale = $derived((boxW / VW) * ZOOM);
 	const shift = $derived(((ZOOM - 1) / 2) * boxW);
@@ -94,13 +92,24 @@
 				return;
 			}
 			if (performance.now() - t0 > 6000) {
-				phase = 'playing';
+				// 브라우저가 자동 재생을 막았다: 영상 화면은 열지 않고(유튜브 버튼이 보이므로) 우리 버튼으로 다시 누르게 한다
+				phase = 'resume';
 				needTap = true;
 				return;
 			}
 			later(150, check);
 		};
 		check();
+	}
+
+	/** 자동 재생이 막혔을 때 사용자가 직접 누른 버튼으로 다시 재생 */
+	function tapPlay() {
+		needTap = false;
+		ytState = -1;
+		cmd(muted ? 'mute' : 'unMute');
+		cmd('setVolume', [vol]);
+		cmd('playVideo');
+		revealWhenPlaying(HIDE_MS);
 	}
 
 	function play() {
@@ -115,8 +124,6 @@
 		clearAll();
 		started = true;
 		needTap = false;
-		rebuffered = false;
-		rebufferAt = 18 + Math.random() * 25;
 		phase = 'connecting';
 		later(900, () =>
 			buffer(2600, () => {
@@ -198,17 +205,6 @@
 			if (typeof info.duration === 'number' && info.duration > 0) dur = info.duration;
 			if (typeof info.playerState === 'number') onState(info.playerState);
 		} else if (d.event === 'onStateChange' && typeof info === 'number') onState(info);
-		// 재생 중 한 번은 '통신 상태가 고르지 않아' 다시 버퍼링한다
-		if (phase === 'playing' && !rebuffered && cur > rebufferAt && (!dur || cur < dur - 10)) {
-			rebuffered = true;
-			cmd('pauseVideo');
-			buffer(1700, () => {
-				ytState = -1;
-				cmd('playVideo');
-				phase = 'resume';
-				revealWhenPlaying(HIDE_MS);
-			});
-		}
 	}
 
 	function onState(s: number) {
@@ -281,7 +277,6 @@
 				width={VW}
 				height={VH}
 				style:transform="translate({-shift}px, {-shift * (VH / VW)}px) scale({scale})"
-				class:tap={needTap}
 				allow="autoplay; encrypted-media"
 				referrerpolicy="strict-origin-when-cross-origin"
 			></iframe>
@@ -295,6 +290,9 @@
 					{#if artist}<p class="dim">{artist}</p>{/if}
 				{:else if phase === 'paused'}
 					<p class="blink">일시 정지 {mmss(cur)}</p>
+				{:else if phase === 'resume' && needTap}
+					<button type="button" class="mp-big" onclick={tapPlay} aria-label="소리 켜고 재생">{@render icon('play')}</button>
+					<p>소리 켜고 재생</p>
 				{:else if phase === 'resume'}
 					<p class="blink">다시 받는 중...</p>
 				{:else if phase === 'connecting'}
@@ -310,9 +308,6 @@
 					>
 				{/if}
 			</div>
-		{/if}
-		{#if needTap}
-			<p class="mp-tap">소리가 안 나면 화면을 한 번 눌러 주세요</p>
 		{/if}
 	</div>
 	<div class="mp-deck">

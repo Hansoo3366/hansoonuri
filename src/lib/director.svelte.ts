@@ -299,16 +299,34 @@ export async function boot(canvas: HTMLCanvasElement, path: string): Promise<voi
 			e.start();
 		} else if (t.mode === 'screen') {
 			app.mode = 'screen';
-			focusCmd();
-			// 베젤 배경을 위해 책상을 뒤에서 불러와 정면 줌 프레임을 한 장 그린다
-			void ensureRoom().then(() => {
-				if (!engine || app.mode !== 'screen' || !app.gl) return;
-				engine.setActive('room');
-				engine.room.powerOn(true);
-				engine.snapZoom();
-				engine.renderOnce();
-				void ensureCyber();
-			});
+			// 모니터 테두리(책상 정면 줌 프레임)가 준비될 때까지 접속 화면으로 덮는다. 세로 화면은 테두리가 없으니 바로 보여 준다
+			const cover = !app.portrait;
+			if (cover) {
+				app.loading = true;
+				app.log = [];
+				log('MODEM INIT... OK');
+				log(`ATDT ${site.dial}...`);
+			} else focusCmd();
+			try {
+				await ensureRoom();
+				if (engine && app.mode === 'screen' && app.gl) {
+					engine.setActive('room');
+					engine.room.powerOn(true);
+					engine.snapZoom();
+					engine.renderOnce();
+				}
+				if (cover) {
+					log('CARRIER DETECT...');
+					log(site.connect);
+					await wait(220);
+				}
+			} catch (err) {
+				// 책상을 못 불러와도 게시판은 테두리 없이 그대로 쓸 수 있다
+				console.error(err);
+			}
+			app.loading = false;
+			if (cover) focusCmd();
+			void ensureCyber();
 		} else {
 			app.mode = 'cyber';
 			app.cur = t.key;

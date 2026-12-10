@@ -199,6 +199,12 @@ html.nogl .app[data-s='cyber'] .stage {
 html.nogl .loader {
 	display: none;
 }
+/* 세로 화면은 화면 모드에 모니터 테두리가 없으므로 부팅 전 덮개도 없다(caps.ts isPortrait 와 같은 기준) */
+@media (max-aspect-ratio: 85/100), (max-width: 639px) {
+	.loader.pre-screen {
+		display: none;
+	}
+}
 .loader pre {
 	margin: 0;
 	min-width: min(520px, 86vw);
@@ -475,12 +481,10 @@ html.nogl .loader {
 	top: 0;
 	border: 0;
 	transform-origin: 0 0;
+	/* 마우스를 올려도 유튜브 제목 · 재생바 · 버튼이 뜨지 않게 영상은 절대 누를 수 없다 */
 	pointer-events: none;
 	/* 작게 받은 영상을 늘려 옛날 화질처럼: 살짝 뭉개고 색을 바랜다 */
 	filter: blur(0.5px) contrast(1.12) saturate(0.8) sepia(0.12);
-}
-.mp-screen iframe.tap {
-	pointer-events: auto;
 }
 .mp-scan {
 	position: absolute;
@@ -540,17 +544,6 @@ html.nogl .loader {
 	color: #1c7d14;
 	outline: none;
 	box-shadow: 0 0 0 3px rgba(124, 255, 90, 0.5);
-}
-.mp-tap {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 6px;
-	margin: 0;
-	text-align: center;
-	color: var(--hi);
-	text-shadow: 1px 1px 0 #000;
-	pointer-events: none;
 }
 /* 은색 조작 막대 */
 .mp-deck {
