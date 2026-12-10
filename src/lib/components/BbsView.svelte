@@ -69,8 +69,9 @@
 		}
 		if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
 		// 편집기도 타자기 소리: 글쇠 딱, 띄어쓰기 툭, 줄바꿈 띵-드르륵
-		if (e.key === 'Enter') synth.carriage();
-		else if (e.key === ' ') synth.key('space');
+		// 한글 조합 중에는 e.key 가 'Process' 로 오므로 실제 글쇠(e.code)로 가린다
+		if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') synth.carriage();
+		else if (e.key === ' ' || e.code === 'Space') synth.key('space');
 		else if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Process') synth.key();
 	}
 

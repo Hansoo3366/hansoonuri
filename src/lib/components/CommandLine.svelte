@@ -72,7 +72,10 @@
 			aria-describedby={hint ? `${id}-hint` : undefined}
 			onkeydown={(e) => {
 				caps = e.getModifierState?.('CapsLock') ?? false;
-				if (e.key === ' ') synth.key('space');
+				// 한글 조합 중에는 e.key 가 'Process' 로 오므로 실제 글쇠(e.code)로 가린다.
+				// Enter 는 보낼 때(submit) 종소리를 내므로 여기서는 소리 없음
+				if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') return;
+				if (e.key === ' ' || e.code === 'Space') synth.key('space');
 				else if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Process') synth.key();
 			}}
 		/>
