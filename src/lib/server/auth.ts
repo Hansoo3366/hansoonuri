@@ -13,7 +13,7 @@ const DEVICE = 'hn_dev';
 const DEVICE_DAYS = 365;
 const enc = new TextEncoder();
 
-export const loginEnabled = (): boolean => (env.ADMIN_PASSWORD ?? '').length >= 12;
+export const loginEnabled = (): boolean => (env.ADMIN_PASSWORD ?? '').length >= 8;
 
 async function hmac(data: string): Promise<string> {
 	const key = await crypto.subtle.importKey(
