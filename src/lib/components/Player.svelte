@@ -93,6 +93,13 @@
 			const now = performance.now();
 			// 새로 '재생 중'이 된 뒤 hide ms 동안 계속 재생되어야 연다(소리를 켜다 멈추는 경우 등은 계속 가림)
 			if (playingSince && now - playingSince >= hide) {
+				// 처음 열 때: 보통 속도로 돌리고 이때 소리를 켠다(버퍼링 중에는 소리가 나지 않게)
+				if (!voiced) {
+					voiced = true;
+					cmd('setPlaybackRate', [1]);
+					cmd(muted ? 'mute' : 'unMute');
+					cmd('setVolume', [vol]);
+				}
 				phase = 'playing';
 				return;
 			}
@@ -218,12 +225,8 @@
 		if (s !== 1) playingSince = 0;
 		ytState = s;
 		if (s === 1) needTap = false;
-		// 음소거 자동 재생이 시작되면 바로 소리를 켠다(처음부터 들리게). 화면은 유튜브 UI 가 사라진 뒤에 연다
-		if (s === 1 && !voiced && started) {
-			voiced = true;
-			cmd(muted ? 'mute' : 'unMute');
-			cmd('setVolume', [vol]);
-		}
+		// 가려 둔 동안에는 소리 없이 아주 느리게(0.25배) 돌려, 화면을 열 때 곡 앞부분을 거의 잃지 않게 한다
+		if (s === 1 && !voiced && started) cmd('setPlaybackRate', [0.25]);
 		// 보여 주는 중에 유튜브가 스스로 멈추거나(2) 버퍼링(3)하면 곧바로 다시 가린다(유튜브 제목 · 버튼이 뜨므로)
 		if (phase === 'playing' && s === 3) {
 			phase = 'resume';
