@@ -15,7 +15,7 @@
 	/** 가장자리(유튜브 로고 · 제목 줄 끝)를 조금 잘라 내는 확대 비율 */
 	const ZOOM = 1.08;
 	/** 재생이 시작된 뒤 유튜브 제목 줄이 사라질 때까지 가려 두는 시간 */
-	const HIDE_MS = 3200;
+	const HIDE_MS = 3500;
 
 	interface YtMessage {
 		event?: string;
@@ -29,6 +29,8 @@
 	let cur = $state(0);
 	let dur = $state(0);
 	let ytState = -1;
+	/** 유튜브가 '재생 중(1)'으로 바뀐 시각. 1 이 아니면 0 */
+	let playingSince = 0;
 	let ready = false;
 	let needTap = $state(false);
 	let vol = $state(80);
@@ -85,14 +87,15 @@
 	function revealWhenPlaying(hide: number) {
 		const t0 = performance.now();
 		const check = () => {
-			if (ytState === 1) {
-				later(hide, () => {
-					if (phase === 'buffering' || phase === 'resume') phase = 'playing';
-				});
+			if (phase !== 'buffering' && phase !== 'resume') return;
+			const now = performance.now();
+			// 새로 '재생 중'이 된 뒤 hide ms 동안 계속 재생되어야 연다(소리를 켜다 멈추는 경우 등은 계속 가림)
+			if (playingSince && now - playingSince >= hide) {
+				phase = 'playing';
 				return;
 			}
-			if (performance.now() - t0 > 6000) {
-				// 브라우저가 자동 재생을 막았다: 영상 화면은 열지 않고(유튜브 버튼이 보이므로) 우리 버튼으로 다시 누르게 한다
+			if (!playingSince && now - t0 > 6000) {
+				// 브라우저가 소리 있는 재생을 막았다: 영상은 열지 않고 우리 버튼으로 다시 누르게 한다
 				phase = 'resume';
 				needTap = true;
 				return;
@@ -106,6 +109,7 @@
 	function tapPlay() {
 		needTap = false;
 		ytState = -1;
+		playingSince = 0;
 		cmd(muted ? 'mute' : 'unMute');
 		cmd('setVolume', [vol]);
 		cmd('playVideo');
@@ -115,6 +119,7 @@
 	function play() {
 		if (phase === 'paused') {
 			ytState = -1;
+			playingSince = 0;
 			cmd('playVideo');
 			phase = 'resume';
 			revealWhenPlaying(HIDE_MS);
@@ -127,7 +132,9 @@
 		phase = 'connecting';
 		later(900, () =>
 			buffer(2600, () => {
-				// 받아 둔 영상을 처음부터, 소리를 켜고
+				// 받아 둔 영상을 처음부터, 소리를 켜고. 음소거로 미리 돌던 '재생 중' 기록은 지우고 새로 기다린다
+				ytState = -1;
+				playingSince = 0;
 				cmd('seekTo', [0, true]);
 				cmd(muted ? 'mute' : 'unMute');
 				cmd('setVolume', [vol]);
@@ -152,6 +159,7 @@
 		// 건너뛰면 유튜브가 제목 · 아이콘을 다시 띄우므로, 새로 재생을 알려 올 때까지 가린다
 		if (phase === 'playing' || phase === 'resume') {
 			ytState = -1;
+			playingSince = 0;
 			phase = 'resume';
 			revealWhenPlaying(HIDE_MS);
 		}
@@ -208,8 +216,18 @@
 	}
 
 	function onState(s: number) {
+		if (s === 1 && ytState !== 1) playingSince = performance.now();
+		if (s !== 1) playingSince = 0;
 		ytState = s;
 		if (s === 1) needTap = false;
+		// 보여 주는 중에 유튜브가 스스로 멈추거나(2) 버퍼링(3)하면 곧바로 다시 가린다(유튜브 제목 · 버튼이 뜨므로)
+		if (phase === 'playing' && s === 3) {
+			phase = 'resume';
+			revealWhenPlaying(1500);
+		} else if (phase === 'playing' && (s === 2 || s === 5 || s === -1)) {
+			phase = 'resume';
+			needTap = true;
+		}
 		if (s === 0 && started) {
 			clearAll();
 			phase = 'idle';
