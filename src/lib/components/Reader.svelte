@@ -18,9 +18,7 @@
 
 <article class="flat" aria-labelledby="doc-title">
 	<p class="where">
-		<span>[■] {doc.where}</span>{#if site.sample && doc.kind !== 'help'}<span
-				>{doc.kind === 'post' ? '예시 글' : '예시'}</span
-			>{/if}
+		<span>[■] {doc.where}</span>{#if site.sample && doc.kind !== 'help' && doc.kind !== 'post'}<span>예시</span>{/if}
 	</p>
 	<h2 id="doc-title">{doc.title}</h2>
 	<p class="meta">{doc.meta}</p>

@@ -8,7 +8,7 @@
     "welcome": "포트폴리오 통신에 접속하셨습니다.",
     "boardName": "작업실 (go WORK)",
     "sample": true,
-    "notice": "※ 모든 글은 예시입니다.",
+    "notice": "",
     "url": "",
     "pageSize": 10
   },
@@ -50,90 +50,276 @@
   },
   "posts": [
     {
-      "no": 5,
-      "slug": "wiki-chatbot",
-      "title": "사내 위키 검색 챗봇",
+      "no": 15,
+      "slug": "hansoonuri",
+      "title": "한수누리 (이 사이트)",
+      "category": "웹",
+      "period": "2026.12",
+      "summary": "90년대 PC통신 콘셉트의 3D 포트폴리오. 밤 책상 위 CRT 모니터로 접속해 게시판에서 글을 고른다.",
+      "role": "혼자 기획 · 개발. 책상 3D 모델은 Blender 스크립트로, 소리는 Web Audio로 직접 만들었다.",
+      "tools": [
+        "SvelteKit",
+        "three.js",
+        "TypeScript",
+        "Neon Postgres",
+        "Vercel"
+      ],
+      "result": "지금 보고 있는 이 화면. 글방 · 음악감상실은 시삽이 직접 글을 올린다.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 14,
+      "slug": "i-got-new-drum",
+      "title": "물리 모델 스네어 드럼 렌더러 'ignd'",
+      "category": "취미",
+      "period": "2026.11-12",
+      "summary": "스네어 드럼의 구조 · 물성 · 타격을 숫자로 적으면 물리 모델로 소리를 계산하는 오프라인 렌더러. 샘플을 쓰지 않는다.",
+      "role": "혼자 하는 취미 겸 연구 프로젝트.",
+      "tools": [
+        "Rust",
+        "FDTD 시뮬레이션"
+      ],
+      "result": "두 막 + 공기 + 스네어 와이어까지 물리 구현은 돌아가고 시험도 통과한다. 다만 소리는 아직 스네어라고 하기 어렵다(연구 중).",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 13,
+      "slug": "aem-cloud-migration-check",
+      "title": "AEM Cloud 이관 검수 CLI (프로토타입)",
       "category": "AI",
-      "period": "2026.03-06",
-      "hits": 128,
-      "summary": "흩어진 사내 문서를 질문 한 줄로 찾아 주는 챗봇.",
-      "role": "기획과 프런트엔드. 검색 결과 화면과 출처 표시 설계.",
+      "period": "2026.10-현재",
+      "summary": "이관 전후 페이지를 자동으로 비교하고, 차이가 난 곳만 AI가 결함인지 가려낸다.",
+      "role": "설계 · 프로토타입. 500개가 넘는 페이지를 사람이 하나씩 비교하기 어려워 시작했다.",
       "tools": [
         "TypeScript",
-        "React",
-        "벡터 검색"
+        "Playwright",
+        "odiff",
+        "axe-core"
       ],
-      "result": "문서 찾는 시간이 눈에 띄게 줄었고, 세 개 팀이 매일 쓴다.",
+      "result": "아직 프로토타입 단계.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 12,
+      "slug": "ai-user-journey",
+      "title": "AI 사용자 여정 측정 앱",
+      "category": "AI",
+      "period": "2026.10-현재",
+      "summary": "AI 에이전트가 방문자처럼 사이트를 돌아다니며 목표 도달률과 막히는 구간을 재는 데스크톱 앱.",
+      "role": "개발. AI가 원래 알던 지식으로 답하면 측정이 의미 없으므로, 답변을 실제로 방문한 페이지 원문과 대조해 채점하게 설계.",
+      "tools": [
+        "React",
+        "TypeScript",
+        "Python",
+        "browser-use",
+        "Playwright"
+      ],
+      "result": "사전 검증(시나리오 10개, 73회 실행)에서 제품 스펙 누락, 빈 페이지로 이어지는 링크 같은 실제 사이트 문제를 찾았다.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 11,
+      "slug": "page-a-diddle",
+      "title": "드러머용 전자악보 앱 'Page-a-Diddle'",
+      "category": "취미",
+      "period": "2026.09-10",
+      "summary": "드러머가 PDF 악보를 보관하고 연습 · 공연에 쓰는 안드로이드 전자악보 앱.",
+      "role": "혼자 만든 취미 프로젝트. PDF 뷰어에 메트로놈과 드럼 연습 기능을 붙였다.",
+      "tools": [
+        "Flutter",
+        "Dart"
+      ],
+      "result": "같은 코드에서 피아노 악보용 앱(PDF · 사진 → 전자악보 변환)도 따로 빌드할 수 있게 나눴다.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 10,
+      "slug": "moji-run",
+      "title": "일본어 카드 로그라이크 'MOJI RUN'",
+      "category": "취미",
+      "period": "2026.08-10",
+      "summary": "한국인 N5~N3 학습자를 위한 일본어 카드 로그라이크 MVP.",
+      "role": "혼자 만든 취미 프로젝트. 실생활 스테이지에서 카드를 모으고, 약한 카드와 복습 카드를 무한 덱에서 되풀이한다.",
+      "tools": [
+        "Next.js",
+        "TypeScript",
+        "Web Audio API"
+      ],
+      "result": "음악과 효과음까지 Web Audio로 직접 합성해서 외부 음원 파일이 하나도 없다.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 9,
+      "slug": "yakuku-yaru",
+      "title": "야구 관람 기록 PWA '야크크 야르'",
+      "category": "웹",
+      "period": "2026.05-현재",
+      "summary": "야구 직관 · 집관 기록을 사진 · 메모 · 동행자 태그와 함께 캘린더에 남기는 서비스.",
+      "role": "기획부터 개발 · 운영까지 혼자.",
+      "tools": [
+        "Next.js",
+        "TypeScript",
+        "Express",
+        "MySQL",
+        "Docker Compose",
+        "PWA"
+      ],
+      "result": "KBO 경기 일정 · 결과 · 라인업을 동기화해 캘린더에 보여 주고, 2026년 5월부터 자체 도메인에서 운영 중.",
+      "links": [
+        {
+          "label": "야크크 야르",
+          "url": "https://yakuku-yaru.today"
+        }
+      ],
+      "images": []
+    },
+    {
+      "no": 8,
+      "slug": "lg-ai-content",
+      "title": "LG전자 마케터용 AI 콘텐츠 제작 도구",
+      "category": "AI",
+      "period": "2026.03-10",
+      "summary": "Reddit · Threads · YouTube 고객 글을 근거로 뉴스룸 · 인스타그램 · 링크드인용 글 초안을 쓰는 도구.",
+      "role": "기존 버전을 넘겨받아 혼자 다시 설계 · 구현하고 테스트 서버 배포까지. LLM이 지어내지 않도록 검색한 고객 글과 제품 DB를 근거로 쓰는 RAG 구조로 만들고(LLM이 글을 하나씩 판정해 거르고 적합도 순으로 다시 정렬, 원문 · URL · 기능명은 데이터에서 그대로), 대화형 검색(Tool Calling)과 담당자가 개발자 없이 프롬프트 · 글 규칙을 고치는 관리 화면을 붙였다.",
+      "tools": [
+        "Next.js",
+        "FastAPI",
+        "PostgreSQL",
+        "OpenAI API",
+        "Promptfoo",
+        "Docker"
+      ],
+      "result": "채널별 병렬 생성으로 약 6분 → 약 2분. 금지 표현 · 없는 기능과 수치 · 고객 글 베끼기를 규칙으로 자동 검사해 생성 글 60편에서 실제 위반을 찾아냈다. 법인 · 사용자별 월 비용 한도도 적용.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 7,
+      "slug": "article-transfer",
+      "title": "아티클 변환 · 검수 도구",
+      "category": "AI",
+      "period": "2026.02-09",
+      "summary": "Word 원고를 디자인 가이드에 맞는 HTML로 바꾸고, 올리기 전 검수까지 돕는 도구.",
+      "role": "개발. 4개 언어 오타 검수, 내부 링크 제안, 이미지 대체 텍스트 작성을 Gemini로 자동화.",
+      "tools": [
+        "Nuxt",
+        "TypeScript",
+        "Gemini API",
+        "Supabase"
+      ],
+      "result": "원고 변환부터 오타 · 링크 · 대체 텍스트 검수까지 한 화면에서 끝낸다.",
+      "links": [],
+      "images": []
+    },
+    {
+      "no": 6,
+      "slug": "ai-contents-generator",
+      "title": "AI 콘텐츠 생성 웹 앱",
+      "category": "AI",
+      "period": "2026.01-09",
+      "summary": "키워드를 넣으면 최신 기사를 찾아, 그 내용을 근거로 블로그 · 카드뉴스 등 7가지 형식의 글을 만든다.",
+      "role": "개인 프로젝트. 혼자 만들어 Vercel에 배포.",
+      "tools": [
+        "Nuxt",
+        "TypeScript",
+        "Tailwind CSS",
+        "Gemini API(검색 그라운딩)"
+      ],
+      "result": "Vercel에 배포해 누구나 써 볼 수 있다.",
+      "links": [
+        {
+          "label": "써 보기",
+          "url": "https://ai-trend-contents-generator.vercel.app"
+        }
+      ],
+      "images": []
+    },
+    {
+      "no": 5,
+      "slug": "live-url-monitoring",
+      "title": "웹 품질 모니터링 자동화",
+      "category": "도구",
+      "period": "2024.11-현재",
+      "summary": "운영팀이 손으로 하던 링크 · 페이지 상태 점검을 자동으로 돌리는 Live URL Monitoring System.",
+      "role": "개발. 페이지 목록 수집 → URL 상태 점검 → Excel 리포트까지 자동화하고, 직전 점검과 비교해 상태가 바뀐 URL만 따로 보여 준다. 작업 중인 페이지의 링크를 바로 확인하는 CNX Link Checker 크롬 확장도 만들어 운영팀에 배포.",
+      "tools": [
+        "Python",
+        "httpx",
+        "Selenium",
+        "Supabase",
+        "GitHub Actions"
+      ],
+      "result": "2024년 11월부터 4개 사이트 약 2만 URL을 매주 점검(100여 회), 지금은 GitHub Actions로 자동 실행. 한 섹션의 URL 378개가 한꺼번에 리다이렉트로 바뀐 것도 이 비교로 잡아냈다.",
       "links": [],
       "images": []
     },
     {
       "no": 4,
-      "slug": "brand-renewal",
-      "title": "브랜드 사이트 리뉴얼",
+      "slug": "aem-components",
+      "title": "삼성반도체 글로벌 웹사이트 AEM 컴포넌트",
       "category": "웹",
-      "period": "2025.09-12",
-      "hits": 342,
-      "summary": "8년 된 회사 소개 사이트를 처음부터 다시 만들었다.",
-      "role": "프로젝트 리드. 정보 구조, 일정, 협력사 조율.",
+      "period": "2024.02-현재",
+      "summary": "Image & Video Block · Flex Columns · Tab 등 커스텀 AEM 컴포넌트 11종을 새로 만들었다.",
+      "role": "AEM 컴포넌트 · 프론트엔드 개발(콘센트릭스 Catalyst 코리아). PC · Tablet · Mobile 반응형 적용, SAFE · GTC · CES 등 행사 페이지 구축.",
       "tools": [
-        "CMS",
-        "반응형 퍼블리싱",
-        "접근성 점검"
+        "AEM HTL",
+        "SCSS",
+        "JavaScript"
       ],
-      "result": "페이지 수를 절반으로 줄이고 모바일 속도를 크게 올렸다.",
+      "result": "US · EMEA 사이트를 Global로 합쳐 6개 사이트를 4개로 줄였다.",
       "links": [],
       "images": []
     },
     {
       "no": 3,
-      "slug": "design-system",
-      "title": "디자인 시스템 1.0",
-      "category": "시스템",
-      "period": "2025.01-06",
-      "hits": 207,
-      "summary": "버튼부터 표까지, 화면 부품 40여 개를 한 벌로 정리.",
-      "role": "컴포넌트 설계와 문서화. 디자이너와 개발자 사이 통역.",
+      "slug": "aem-bulk-publish",
+      "title": "AEM 대량 Publish 크롬 확장",
+      "category": "도구",
+      "period": "2023.08",
+      "summary": "여러 페이지를 한 번에 Publish 워크플로에 등록하는 Chrome 확장 프로그램.",
+      "role": "대량 배포 작업을 하다가 필요해서 직접 만들어 썼다.",
       "tools": [
-        "Figma",
-        "Storybook",
-        "CSS 변수"
+        "Chrome 확장",
+        "JavaScript"
       ],
-      "result": "새 화면을 만드는 데 드는 시간이 줄고 화면끼리 닮아 갔다.",
+      "result": "페이지 경로를 줄마다 붙여 넣으면 한 번에 워크플로에 올라간다.",
       "links": [],
       "images": []
     },
     {
       "no": 2,
-      "slug": "event-page-generator",
-      "title": "이벤트 페이지 자동 생성기",
-      "category": "도구",
-      "period": "2024.07-10",
-      "hits": 96,
-      "summary": "표 한 장을 채우면 이벤트 페이지가 나오는 사내 도구.",
-      "role": "혼자 기획하고 혼자 만들었다.",
+      "slug": "product-detail-pages",
+      "title": "삼성반도체 제품 상세 페이지 구축",
+      "category": "웹",
+      "period": "2022.05-2024.02",
+      "summary": "Memory · System LSI · Foundry 3개 사업부의 제품 상세 페이지 약 20종을 만들었다.",
+      "role": "AEM 운영 · 퍼블리싱(EY Consulting). 홈/뉴스 A/B 테스트 · 개편에서 마크업팀과 개발사 사이 요구사항 조율, 흩어진 마이크로사이트의 AEM 이관, 신규 컴포넌트 QA와 사이드 이펙트 검증.",
       "tools": [
-        "Node.js",
-        "템플릿 엔진"
+        "AEM",
+        "퍼블리싱"
       ],
-      "result": "페이지 하나에 이틀 걸리던 일이 한 시간으로 줄었다.",
+      "result": "만든 페이지를 6개 사이트에 동시 배포했다.",
       "links": [],
       "images": []
     },
     {
       "no": 1,
-      "slug": "weather-alert",
-      "title": "주말 프로젝트: 동네 날씨 알림",
-      "category": "취미",
-      "period": "2024.02",
-      "hits": 51,
-      "summary": "비 오기 30분 전에 알려 주는 작은 위젯.",
-      "role": "재미로 시작해서 재미로 끝냄.",
+      "slug": "p6-migration",
+      "title": "삼성반도체 웹사이트 P6 개편 · 데이터 이관",
+      "category": "웹",
+      "period": "2021.09-2022.04",
+      "summary": "Tech Blog · Product Spec · News 페이지를 새 AEM(P6) 환경으로 옮겼다.",
+      "role": "AEM 운영 · 퍼블리싱(맨파워그룹코리아, 계약직). 페이지 이관과 이관 전후 데이터 · 레이아웃 검증.",
       "tools": [
-        "날씨 공개 API",
-        "서버리스 함수"
+        "AEM"
       ],
-      "result": "우산을 덜 잃어버리게 됐다.",
+      "result": "이관한 페이지의 데이터와 레이아웃을 이관 전과 하나하나 대조해 확인했다.",
       "links": [],
       "images": []
     }

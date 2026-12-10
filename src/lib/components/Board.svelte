@@ -43,6 +43,8 @@
 	/** 작업실 분류별로 보기(고르면 쪽 나눔 없이 그 분류만 모두) */
 	let workCat: string | null = $state(null);
 	let workMore = $state(false);
+	/** 조회수를 적은 글이 하나도 없으면 조회 칸을 뺀다 */
+	const showHits = posts.some((p) => p.hits);
 	const workCats = (() => {
 		const m: Record<string, number> = {};
 		for (const r of all) m[r.post.category] = (m[r.post.category] ?? 0) + 1;
@@ -116,11 +118,10 @@
 			{/if}
 			{#if site.notice}<p class="notice">{site.notice}</p>{/if}
 
-			<div class="list">
+			<div class="list works" class:nohits={!showHits}>
 				<div class="cols" aria-hidden="true">
-					<span class="num">번호</span><span>제목</span><span>분류</span><span class="c-when">기간</span><span
-						class="c-hits num">조회</span
-					>
+					<span class="num">번호</span><span>제목</span><span>분류</span><span class="c-when">기간</span
+					>{#if showHits}<span class="c-hits num">조회</span>{/if}
 				</div>
 				<ol aria-label="게시물 목록">
 					{#each rows as { doc, post } (doc.key)}
@@ -134,7 +135,7 @@
 							>
 								<span class="num">{doc.key}</span><span>{doc.title}</span><span>{post.category}</span><span
 									class="c-when">{post.period}</span
-								><span class="c-hits num">{post.hits ?? 0}</span>
+								>{#if showHits}<span class="c-hits num">{post.hits ?? 0}</span>{/if}
 							</a>
 						</li>
 					{/each}

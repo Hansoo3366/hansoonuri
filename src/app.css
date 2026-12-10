@@ -833,6 +833,11 @@ html.nogl .loader {
 	min-height: 32px;
 	align-items: center;
 }
+/* 작업실(조회 칸 없음): 기간이 길어(2022.05-2024.02) 그만큼 넓힌다 */
+.list.nohits .row,
+.list.nohits .cols {
+	grid-template-columns: 4ch minmax(0, 1fr) 6ch 16ch;
+}
 /* 분류 · 가수 칸은 한 줄로(길면 …) */
 .row > span:nth-child(3) {
 	min-width: 0;
@@ -891,7 +896,9 @@ html.nogl .loader {
 }
 @container (max-width: 600px) {
 	.row,
-	.cols {
+	.cols,
+	.list.nohits .row,
+	.list.nohits .cols {
 		grid-template-columns: 3ch minmax(0, 1fr) 6ch;
 	}
 	.c-when,
