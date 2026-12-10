@@ -181,7 +181,7 @@ export async function passwordInput(pw: string): Promise<string> {
 			body: JSON.stringify({ password: pw })
 		});
 		if (res.status === 503) return '로그인이 설정되지 않았습니다(ADMIN_PASSWORD).';
-		if (res.status === 429) return '너무 많이 틀렸습니다. 15분 뒤에 다시 해 보세요.';
+		if (res.status === 429) return '지금은 받지 않습니다. 몇 초 뒤에 다시 해 보세요(여러 번 틀렸다면 15분 뒤).';
 		if (!res.ok) {
 			synth.blip(false);
 			return '비밀번호가 틀렸습니다.';

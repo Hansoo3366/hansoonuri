@@ -110,29 +110,35 @@ export async function allRowsSafe(): Promise<BbsRow[]> {
 }
 
 /**
- * 로그인 시도 제한(15분 창). 비밀번호를 확인하기 **전에** 시도를 먼저 적고 같은 트랜잭션에서 센다
- * (advisory lock 으로 줄 세워서, 동시에 여러 번 보내도 한도를 못 넘는다). 맞으면 그 기록은 지운다.
- * - 한 IP 5번 넘으면 잠금(429)
- * - 전체가 많으면 잠그지 않고 느리게만 한다(남이 주인을 잠가 버리지 못하게)
+ * 로그인 시도 제한. 비밀번호를 확인하기 **전에**, advisory lock 으로 줄 세운 한 트랜잭션에서
+ * "받아 줄지"를 정하고 받아 준 시도만 적는다(동시에 보내도 한도를 못 넘음). 맞으면 그 기록은 지운다.
+ * - 한 곳(IPv4 주소 · IPv6 /64)에서 15분에 5번까지
+ * - 전체로 15분에 20번을 넘으면, 사이트 전체에서 시도 사이 최소 간격 3초(DB 기준)
+ *   → 여러 곳에서 대입해도 하루 최대 약 2만 8천 번. 주인은 잠기지 않고 몇 초 뒤 다시 하면 된다
  */
-const TRY_PER_IP = 5;
-const TRY_TOTAL_SLOW = 20;
+export function ipKey(ip: string): string {
+	if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip.replace(/^::ffff:/, '');
+	const [head, tail = ''] = ip.toLowerCase().split('::');
+	const h = head ? head.split(':') : [];
+	const t = tail ? tail.split(':') : [];
+	const full = ip.includes('::') ? [...h, ...Array<string>(8 - h.length - t.length).fill('0'), ...t] : h;
+	return `${full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
 
-export type LoginTry = { id: number; blocked: boolean; slow: boolean };
-
-export async function beginLoginTry(ip: string): Promise<LoginTry> {
+export async function beginLoginTry(ip: string): Promise<number | null> {
 	const s = await q();
-	const [, ins, cnt] = (await s.transaction((t) => [
+	const key = ipKey(ip);
+	const [, ins] = (await s.transaction((t) => [
 		t`SELECT pg_advisory_xact_lock(7311)`,
-		t`INSERT INTO bbs_login_try (ip) VALUES (${ip}) RETURNING id`,
-		t`SELECT count(*) FILTER (WHERE ip = ${ip}) AS mine, count(*) AS total
-			FROM bbs_login_try WHERE at > now() - interval '15 minutes'`
+		t`INSERT INTO bbs_login_try (ip) SELECT ${key} WHERE
+			(SELECT count(*) FROM bbs_login_try WHERE ip = ${key} AND at > now() - interval '15 minutes') < 5
+			AND (
+				(SELECT count(*) FROM bbs_login_try WHERE at > now() - interval '15 minutes') < 20
+				OR coalesce((SELECT max(at) FROM bbs_login_try), '-infinity') < now() - interval '3 seconds'
+			)
+			RETURNING id`
 	])) as Raw[][];
-	return {
-		id: Number(ins[0].id),
-		blocked: Number(cnt[0].mine) > TRY_PER_IP,
-		slow: Number(cnt[0].total) > TRY_TOTAL_SLOW
-	};
+	return ins.length ? Number(ins[0].id) : null;
 }
 
 /** 맞힌 시도는 지우고, 하루 지난 기록은 청소 */
