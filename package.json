@@ -17,7 +17,7 @@
 		"lint": "eslint .",
 		"og": "node scripts/make-og.mjs",
 		"draco": "mkdir -p static/draco && cp node_modules/three/examples/jsm/libs/draco/gltf/draco_* static/draco/",
-		"assets": "blender --background --python scripts/build_assets.py"
+		"assets": "python3 scripts/make_textures.py && blender --background --python scripts/build_scene.py"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

@@ -24,3 +24,6 @@ vite.config.ts.timestamp-*
 *.blend2
 # macOS
 .env*.local
+assets/vendor/
+assets/build/
+__pycache__/

@@ -108,7 +108,7 @@ export class RoomScene {
 				this.monitorMeshes.push(m);
 				if (m === this.screenMesh) return;
 				const mat = m.material as THREE.MeshStandardMaterial;
-				if (mat.isMeshStandardMaterial && /Beige|Trim|Chassis/.test(mat.name)) {
+				if (mat.isMeshStandardMaterial && /Cream|Beige|Trim|Chassis/.test(mat.name)) {
 					const c = mat.clone();
 					c.emissive = new THREE.Color(0x3a4a8a);
 					c.emissiveIntensity = 0;

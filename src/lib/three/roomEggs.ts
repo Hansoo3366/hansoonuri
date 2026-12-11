@@ -145,6 +145,11 @@ export class RoomEggs {
 			this.turboMat = mat;
 			this.tex66 = turboTexture('66');
 			this.tex33 = turboTexture('33');
+			// 숫자만 빛나게: 바탕색 · 발광 모두 텍스처를 따른다
+			mat.color.set(0xffffff);
+			mat.emissive.set(0xffffff);
+			mat.emissiveIntensity = 1.2;
+			mat.map = mat.emissiveMap = this.tex66;
 		}
 
 		// 머그컵: 바닥 가운데를 축으로
@@ -278,8 +283,7 @@ export class RoomEggs {
 		if (this.turboMat) {
 			const want = this.turbo ? this.tex66 : this.tex33;
 			if (this.turboMat.map !== want) {
-				this.turboMat.map = want;
-				if (this.turboMat.emissiveMap) this.turboMat.emissiveMap = want;
+				this.turboMat.map = this.turboMat.emissiveMap = want;
 				this.turboMat.needsUpdate = true;
 			}
 		}

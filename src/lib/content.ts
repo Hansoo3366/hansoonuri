@@ -201,8 +201,14 @@ export const credits: [string, string][] = [
 	['3D', 'three.js © three.js authors · MIT'],
 	['후처리', 'postprocessing © Raoul van Rüschen · Zlib'],
 	['압축', 'Draco 디코더 © Google · Apache-2.0'],
-	['책상 모델', '자체 제작 (Blender 스크립트)'],
-	['소리', '자체 합성 (Web Audio API)']
+	['컴퓨터', '"Retro CRT Computer (1990s Desktop PC)" © MadeByYeshe · CC BY 4.0 (화면 유리 교체)'],
+	['머그컵', '"Coffee Mug (School Project)" © Ole Gunnar Isager · CC BY 4.0'],
+	['코르크판', '"Corkboard" © Sousinho · CC BY 4.0 (압정 위치 변경)'],
+	['디스켓', '「Floppy Disk 3.5"」 © Kyan0s · CC BY 4.0 (라벨 교체)'],
+	['소품 · 질감', 'Poly Haven · ambientCG · CC0'],
+	['메모 글씨', '나눔손글씨 펜 · Gothic A1 · SIL OFL 1.1'],
+	['타자기 소리', 'Freesound (exterminat · yottasounds · ramsamba) · CC0'],
+	['그 밖의 소리', '자체 합성 (Web Audio API)']
 ];
 
 export const postDocs: Doc[] = posts.map(postDoc);

@@ -5,7 +5,8 @@
 
 - SvelteKit(`adapter-static`, 전 페이지 프리렌더) + TypeScript
 - three.js + pmndrs/postprocessing (Bloom)
-- 소리는 전부 Web Audio API 합성 (음원 파일 없음)
+- 책상 장면은 공개 라이선스 3D 모델(Poly Haven · ambientCG CC0, Sketchfab CC BY)을 Blender 스크립트로 배치
+- 타자기 소리는 CC0 녹음, 나머지 소리는 Web Audio API 합성
 - 외부 CDN 없음. 글꼴(Galmuri11)·Draco 디코더 모두 셀프 호스팅
 
 ## 실행
@@ -117,7 +118,7 @@ WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `npm run assets` | Blender로 책상 씬 재생성 → `static/models/desk.glb`, `assets/blender/desk_scene.blend` (Blender 5.x 필요, PATH에 `blender`) |
+| `npm run assets` | 받은 에셋(`assets/vendor/`, 출처는 `docs/assets.md`)으로 책상 씬 재조립 → `static/models/desk.glb` (Blender 5.x 필요, PATH에 `blender`) |
 | `npm run assets -- -- --render` | 위 + 검수용 프리뷰 렌더 `assets/previews/*.png` |
 | `npm run draco` | `three` 패키지의 Draco 디코더를 `static/draco/`로 복사 (three 버전을 올린 뒤 실행) |
 | `npm run og` | `assets/previews/01_desk_hero.png` → `static/og-image.png` (1200×630) |
@@ -148,5 +149,5 @@ src/lib/three/             room(책상) · crt(화면 셰이더) · cyber(사이
 src/lib/audio/synth.ts     Web Audio 합성음
 src/lib/components/        게시판 · 명령줄 · HUD · 본문(Reader) · SEO
 static/                    models · draco · fonts · og-image
-scripts/                   build_assets.py (Blender) · make-og.mjs
+scripts/                   build_scene.py (Blender) · make_textures.py · make-og.mjs
 ```
