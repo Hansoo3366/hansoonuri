@@ -10,7 +10,8 @@ static/models/desk.glb 를 만든다. 원본은 assets/vendor/ (출처는 docs/a
   Screen · Monitor_Root · DesktopCase_Root · Case_TurboDisplay · Keyboard_Root
   DeskLamp_Root · DeskLamp_Bulb · Mug_Root · FloppyBox_Root · FloppyInBox_2 · Notebook_Root
   Modem_Root(전화기 — 누르면 다이얼업) · ModemLED_0(전원) · ModemLED_2(HDD/데이터)
-  Clock_Root 아래 houd_hand · minute_hand · second_hand(바늘)
+  Clock_Root 아래 houd_hand · minute_hand · second_hand(바늘, extras.rest = 지금 각도) · Clock_Center · Clock_Front(축)
+  Cassette_Root(누르면 음악감상실) · Season_Xmas(XmasBulb_i) · Season_NewYear · Calendar_Sheet / Calendar_Sheet_Jan
 """
 
 import math
@@ -555,6 +556,42 @@ def build_floppies() -> None:
 	group('FloppyBox_Root', allo)
 
 
+def marker(name: str, co) -> bpy.types.Object:
+	"""점 하나짜리 메시(변환을 같이 받는 위치 표식). 내보낼 때는 빈 노드처럼 쓰인다."""
+	me = bpy.data.meshes.new(name)
+	me.from_pydata([co], [], [])
+	o = bpy.data.objects.new(name, me)
+	bpy.context.scene.collection.objects.link(o)
+	return o
+
+
+def clock_hands(clock, center, front) -> list[bpy.types.Object]:
+	"""바늘마다 지금 가리키는 각도(12시에서 시계 방향, 라디안)를 rest 로 적어 두고 → 코드가 실제 시각으로 돌린다.
+	표식 점은 빈 오브젝트(축 위치)로 바꿔 돌려준다(면 없는 메시는 glTF 에서 빠지므로)."""
+	c = center.data.vertices[0].co.copy()
+	f = front.data.vertices[0].co.copy()
+	n = (f - c).normalized()
+	up = Vector((0, 0, 1))
+	up = (up - n * up.dot(n)).normalized()
+	right = up.cross(n)
+	for o in clock:
+		if not o.name.endswith('_hand'):
+			continue
+		tip = max((v.co for v in o.data.vertices), key=lambda v: ((v - c) - n * (v - c).dot(n)).length)
+		d = tip - c
+		o['rest'] = math.atan2(d.dot(right), d.dot(up))
+		print(f'[scene] {o.name} rest {math.degrees(o["rest"]):.0f}°')
+	out = []
+	for mk, co in ((center, c), (front, f)):
+		name = mk.name
+		bpy.data.objects.remove(mk, do_unlink=True)
+		e = bpy.data.objects.new(name, None)
+		bpy.context.scene.collection.objects.link(e)
+		e.location = co
+		out.append(e)
+	return out
+
+
 def build_phone() -> None:
 	"""Sketchfab 'Office Phone' (maxdragonn, CC-BY). 누르면 PC 통신 다이얼업(코드의 Modem_Root).
 	원본 앞(번호판)이 +Y → 뒤집고, 카메라 쪽으로 조금 돌린다."""
@@ -615,10 +652,12 @@ def build_desk_props() -> None:
 	shrink_textures(plant, 1024)
 	group('Plant_Root', plant)
 
-	# 자명종 — Poly Haven 'Alarm Clock 01' (CC0)
+	# 자명종 — Poly Haven 'Alarm Clock 01' (CC0). 바늘 축(원본 원점 0,0,0.0646 · 앞 -Y)을 표식 점으로 따라간다
 	clock = imp(ph / 'alarm_clock_01' / 'alarm_clock_01_2k.gltf')
-	xform(clock, scale=0.8, rot_z=math.radians(18))
-	place(clock, 0.33, 0.25, DESK_Z)
+	pin = [marker('Clock_Center', (0, 0, 0.0646)), marker('Clock_Front', (0, -0.03, 0.0646))]
+	xform(clock + pin, scale=0.8, rot_z=math.radians(18))
+	place(clock + pin, 0.33, 0.25, DESK_Z)
+	pin = clock_hands(clock, *pin)
 	# 유리: 원본은 알파를 따로 쓰는데 glTF 로 오면 불투명한 검은 판이 된다 → 맑은 유리로
 	glass = flat_mat('Clock_Glass', (0.9, 0.93, 0.95), rough=0.04)
 	glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.12
@@ -627,7 +666,7 @@ def build_desk_props() -> None:
 		for sl in o.material_slots:
 			if sl.material and 'Glass' in sl.material.name:
 				sl.material = glass
-	group('Clock_Root', clock)
+	group('Clock_Root', clock + pin)
 
 	# 카세트 플레이어 — Poly Haven 'Portable Cassette Player' (CC0)
 	cas = imp(ph / 'portable_cassette_player' / 'portable_cassette_player_2k.gltf')
@@ -640,6 +679,102 @@ def build_desk_props() -> None:
 	place(cas, 0.47, 0.08, DESK_Z)
 	shrink_textures(cas, 1024)
 	group('Cassette_Root', cas)
+
+
+def mark_small(objs, keep: tuple[str, ...] = ()) -> None:
+	"""작게 보이는(그리고 한 달만 나오는) 소품의 텍스처는 256px 로(budget_textures)."""
+	for o in objs:
+		for slot in getattr(o, 'material_slots', []):
+			m = slot.material
+			if not m or not m.use_nodes:
+				continue
+			for n in m.node_tree.nodes:
+				if n.type == 'TEX_IMAGE' and n.image and not any(k in n.image.name for k in keep):
+					n.image['small'] = True
+
+
+def build_season() -> None:
+	"""철 따라 보이는 소품(코드가 달로 켠다): 12월 Season_Xmas · 1월 Season_NewYear(+ 1997년 1월 달력)."""
+	sk = V / 'sketchfab'
+	# 산타 모자 — 'Santa Hat' (3d-Pauer, CC-BY): 모니터 왼쪽 위 모서리에 비스듬히
+	hat = imp(sk / 'santa_hat' / 'santa_hat.glb')
+	mn, mx = bbox(hat)
+	xform(hat, scale=0.15 / (mx.x - mn.x), rot_z=math.radians(-20))
+	hat_tilt = Matrix.Rotation(math.radians(14), 4, 'Y')
+	for o in hat:
+		o.data.transform(hat_tilt)
+	mmn, mmx = bbox([o for o in bpy.data.objects if o.parent and o.parent.name == 'Monitor_Root' and o.type == 'MESH' and o.name != 'Screen'])
+	# 늘어진 방울이 아니라 털 테두리(입구)를 모니터 윗면에 걸친다
+	fur = by_mat(hat, 'Fell')
+	fmn, fmx = bbox([fur])
+	d = Vector((mmn.x + 0.07 - (fmn.x + fmx.x) / 2, (mmn.y + mmx.y) / 2 + 0.03 - (fmn.y + fmx.y) / 2, mmx.z - 0.012 - fmn.z))
+	for o in hat:
+		o.data.transform(Matrix.Translation(d))
+
+	# 전구 줄 — 'Christmas Lights' (tronk, CC-BY): 코르크판 위 가장자리를 따라 늘어뜨린다
+	lights = imp(sk / 'christmas_lights' / 'christmas_lights.glb')
+	wire = by_name(lights, 'wire')
+	dec = wire.modifiers.new('lite', 'DECIMATE')
+	dec.ratio = 0.08
+	xform(lights, rot_z=math.radians(-90))
+	mn, mx = bbox(lights)
+	xform(lights, scale=0.78 / (mx.x - mn.x))
+	cb = bpy.data.objects['Corkboard_Root']
+	cmn, cmx = bbox([cb])
+	place(lights, (cmn.x + cmx.x) / 2, WALL_Y - 0.006, cmx.z - 0.06, anchor='back')
+	# 전구를 색(재질)별로 묶어 코드가 번갈아 깜빡이게
+	bulbs = {}
+	for o in lights:
+		if o is wire:
+			continue
+		m = o.material_slots[0].material
+		if m.name.endswith('_2'):  # 소켓은 전선과 같이
+			bulbs.setdefault('socket', []).append(o)
+		else:
+			bulbs.setdefault(m.name, []).append(o)
+	parts = [wire]
+	for i, (k, objs) in enumerate(sorted(bulbs.items())):
+		bpy.ops.object.select_all(action='DESELECT')
+		for o in objs:
+			o.select_set(True)
+		bpy.context.view_layer.objects.active = objs[0]
+		bpy.ops.object.join()
+		j = objs[0]
+		if k == 'socket':
+			j.name = 'Xmas_Sockets'
+		else:
+			j.name = f'XmasBulb_{i}'
+			b = j.material_slots[0].material.node_tree.nodes['Principled BSDF']
+			col = b.inputs['Base Color'].default_value
+			b.inputs['Emission Color'].default_value = col
+			b.inputs['Emission Strength'].default_value = 4.0
+		parts.append(j)
+	mark_small(hat + parts)
+	group('Season_Xmas', hat + parts)
+
+	# 소 인형 — 'Toy Cow' (Kai Christmann, CC-BY): 1997 정축년(소띠 해)
+	cow = imp(sk / 'toy_cow' / 'toy_cow.glb')
+	cow[0].modifiers.new('lite', 'DECIMATE').ratio = 0.16  # 스캔 5만 면 → 8천
+	mn, mx = bbox(cow)
+	xform(cow, scale=0.1 / (mx.x - mn.x), rot_z=math.radians(-35))
+	place(cow, 0.265, 0.05, DESK_Z)
+	# 연하장 — 'Blank Greeting Card with Envelope' (Rodrigo E. Maranzana, CC-BY): 속지에 근하신년
+	card = imp(sk / 'greeting_card' / 'greeting_card.glb')
+	letter = by_name(card, 'Letter')
+	me = letter.data
+	vs = [v.co for v in me.vertices]
+	x0, x1 = min(v.x for v in vs), max(v.x for v in vs)
+	z0, z1 = min(v.z for v in vs), max(v.z for v in vs)
+	uv = me.uv_layers.active.data
+	for poly in me.polygons:
+		for li in poly.loop_indices:
+			co = me.vertices[me.loops[li].vertex_index].co
+			uv[li].uv = ((co.x - x0) / (x1 - x0), (co.z - z0) / (z1 - z0))
+	letter.material_slots[0].material = paper_mat('NewYearCard', 'new_year_card', rough=0.85)
+	xform(card, scale=0.72, rot_x=math.radians(-10), rot_z=math.radians(-12))
+	place(card, 0.43, 0.335, DESK_Z)
+	mark_small(cow + card, keep=('new_year_card',))
+	group('Season_NewYear', cow + card)
 
 
 def build_wall_props() -> None:
@@ -669,7 +804,9 @@ def build_wall_props() -> None:
 	group('Corkboard_Root', [board, *pins[:3], *memos])
 
 	cal = wall_paper('Calendar_Sheet', 0.24, 0.30, paper_mat('Calendar', 'calendar_1996_12'), 0.43, 1.33, WALL_Y - 0.002)
-	group('Calendar_Root', [cal])
+	# 1월에는 코드가 이 장으로 바꿔 건다(넘긴 달력)
+	jan = wall_paper('Calendar_Sheet_Jan', 0.24, 0.30, paper_mat('Calendar_Jan', 'calendar_1997_01'), 0.43, 1.33, WALL_Y - 0.0028)
+	group('Calendar_Root', [cal, jan])
 
 
 # 텍스처 예산: 대부분 512, 화면에서 크게 보이는 것만 1024
@@ -681,7 +818,7 @@ def budget_textures() -> None:
 	for img in bpy.data.images:
 		if img.size[0] == 0:
 			continue
-		cap = 1024 if any(k in img.name for k in BIG_TEX) else 512
+		cap = 1024 if any(k in img.name for k in BIG_TEX) else 256 if img.get('small') else 512
 		if max(img.size) > cap:
 			k = cap / max(img.size)
 			img.scale(max(1, int(img.size[0] * k)), max(1, int(img.size[1] * k)))
@@ -702,6 +839,7 @@ def export() -> None:
 		export_texcoords=True,
 		export_normals=True,
 		export_materials='EXPORT',
+		export_extras=True,
 		export_image_format='WEBP',
 		export_image_quality=80,
 		export_draco_mesh_compression_enable=True,
@@ -758,6 +896,7 @@ def main() -> None:
 	build_phone()
 	build_desk_props()
 	build_wall_props()
+	build_season()
 	n = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
 	print(f'[scene] {len(bpy.data.objects)} objects, {n:,} faces')
 	if '--render' in sys.argv:

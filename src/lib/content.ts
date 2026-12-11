@@ -197,12 +197,16 @@ const helpDoc: Doc = {
 
 /** 도움말(H) 화면 아래에 붙는 에셋 크레딧 — docs/assets.md 와 같은 내용 */
 export const credits: [string, string][] = [
-	['글꼴', 'Galmuri11 © Lee Minseo (quiple) · SIL OFL 1.1'],
+	['글꼴', 'Galmuri11 · GalmuriMono11 © Lee Minseo (quiple) · SIL OFL 1.1'],
 	['3D', 'three.js © three.js authors · MIT'],
 	['후처리', 'postprocessing © Raoul van Rüschen · Zlib'],
 	['압축', 'Draco 디코더 © Google · Apache-2.0'],
 	['컴퓨터', '"Retro CRT Computer (1990s Desktop PC)" © MadeByYeshe · CC BY 4.0 (화면 유리 교체 · 상표 글씨 지움)'],
 	['전화기', '"Office Phone" © maxdragonn · CC BY 4.0'],
+	['산타 모자(12월)', '"Santa Hat" © 3d-Pauer · CC BY 4.0'],
+	['꼬마전구(12월)', '"Christmas Lights" © tronk · CC BY 4.0 (전구 색 입힘)'],
+	['소 인형(1월)', '"Toy Cow" © Kai Christmann · CC BY 4.0 (면 수 줄임)'],
+	['연하장(1월)', '"Blank Greeting Card with Envelope" © Rodrigo E. Maranzana · CC BY 4.0 (속지 교체)'],
 	['머그컵', '"Coffee Mug (School Project)" © Ole Gunnar Isager · CC BY 4.0'],
 	['코르크판', '"Corkboard" © Sousinho · CC BY 4.0 (압정 위치 변경)'],
 	['디스켓', '「Floppy Disk 3.5"」 © Kyan0s · CC BY 4.0 (라벨 교체)'],

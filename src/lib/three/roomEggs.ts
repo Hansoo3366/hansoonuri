@@ -4,11 +4,26 @@
  * - 전화기(Modem_Root): 다이얼업(본체 데이터 LED 가 빠르게 깜빡인다) · 머그컵: 들어 올려 홀짝 + 김
  * - 디스켓 더미: 맨 위 디스크가 튀어 올라 빙그르 돈다(FloppyBox_LidPivot 이 있으면 뚜껑도 연다)
  * - 키보드: 공책 위에서 사이버 공간 캐릭터 셋(받은 3D 모델)이 칩튠에 맞춰 춤춘다
+ * - 카세트: 재생 버튼을 누르듯 꾹 → 음악감상실로
+ * 늘 도는 것: 자명종 바늘(보는 사람의 지금 시각) · 스탠드 불빛 속 먼지 · 철 소품(12월 성탄 · 1월 새해)
  */
 import * as THREE from 'three';
 import { loadCyberModels, type Rigged } from './cyberModels';
 
-export type PropKey = 'lamp' | 'turbo' | 'modem' | 'mug' | 'floppy' | 'keyboard';
+export type PropKey = 'lamp' | 'turbo' | 'modem' | 'mug' | 'floppy' | 'keyboard' | 'cassette';
+export type Season = 'xmas' | 'newyear' | null;
+
+/** 지금 달의 철: 12월 성탄 · 1월 새해. ?season=xmas|newyear|off 로 미리 볼 수 있다 */
+export function currentSeason(now = new Date()): Season {
+	const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('season') : null;
+	if (q === 'xmas' || q === 'newyear') return q;
+	if (q === 'off') return null;
+	const m = now.getMonth();
+	return m === 11 ? 'xmas' : m === 0 ? 'newyear' : null;
+}
+
+const DUST = 36;
+const XMAS_COLORS = [0xff3030, 0x30ff60, 0xffc030];
 
 const ROOTS: Record<string, PropKey> = {
 	DeskLamp_Root: 'lamp',
@@ -16,7 +31,8 @@ const ROOTS: Record<string, PropKey> = {
 	Modem_Root: 'modem',
 	Mug_Root: 'mug',
 	FloppyBox_Root: 'floppy',
-	Keyboard_Root: 'keyboard'
+	Keyboard_Root: 'keyboard',
+	Cassette_Root: 'cassette'
 };
 
 /** 춤판 길이(초): synth.party 의 8마디 @128BPM 과 같다 */
@@ -112,6 +128,20 @@ export class RoomEggs {
 	private stage = new THREE.Group();
 	private disco: THREE.PointLight;
 	private partyT = -1;
+	private cassette: THREE.Group | null = null;
+	private cassetteY0 = 0;
+	private tapeAnim: Anim | null = null;
+	private hands: { g: THREE.Group; axis: THREE.Vector3; rest: number; kind: 'h' | 'm' | 's' }[] = [];
+	private dust: THREE.Points | null = null;
+	private dustSeed: Float32Array = new Float32Array(0);
+	private dustFrom = new THREE.Vector3();
+	private dustDir = new THREE.Vector3();
+	private dustU = new THREE.Vector3();
+	private dustV = new THREE.Vector3();
+	private dustLen = 0;
+	private dustT = 0;
+	private xmasBulbs: THREE.MeshStandardMaterial[] = [];
+	readonly season: Season;
 
 	constructor(
 		scene: THREE.Scene,
@@ -207,6 +237,99 @@ export class RoomEggs {
 		this.disco = new THREE.PointLight(0xff3cf0, 0, 0.55, 2);
 		this.disco.position.set(cx, nbBox.max.y + 0.22, cz + 0.08);
 		scene.add(this.disco);
+
+		// 카세트: 바닥 가운데를 축으로(눌리면 살짝 꾹)
+		const cas = root.getObjectByName('Cassette_Root');
+		if (cas) {
+			const box = new THREE.Box3().setFromObject(cas);
+			const c = box.getCenter(new THREE.Vector3());
+			this.cassette = pivotAt(cas, new THREE.Vector3(c.x, box.min.y, c.z));
+			this.cassetteY0 = this.cassette.position.y;
+		}
+
+		this.setupClock(root);
+		this.setupDust(scene, softTexture());
+		this.season = currentSeason();
+		this.setupSeason(root);
+	}
+
+	/** 바늘마다 축(Clock_Center → Clock_Front)에 피벗을 달고, 굽던 때의 각도(extras.rest)를 기억한다 */
+	private setupClock(root: THREE.Object3D): void {
+		const c = root.getObjectByName('Clock_Center');
+		const f = root.getObjectByName('Clock_Front');
+		if (!c || !f) return;
+		root.updateWorldMatrix(true, true);
+		const cw = c.getWorldPosition(new THREE.Vector3());
+		const axisW = f.getWorldPosition(new THREE.Vector3()).sub(cw).normalize();
+		const kinds: [string, 'h' | 'm' | 's'][] = [['houd_hand', 'h'], ['minute_hand', 'm'], ['second_hand', 's']];
+		for (const [name, kind] of kinds) {
+			const hand = root.getObjectByName(name);
+			const rest: unknown = hand?.userData.rest;
+			if (!hand || typeof rest !== 'number') continue;
+			const g = pivotAt(hand, cw);
+			// 세계 축 → 피벗 부모 좌표
+			const q = g.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+			this.hands.push({ g, axis: axisW.clone().applyQuaternion(q), rest, kind });
+		}
+	}
+
+	/** 스탠드 불빛 원뿔 속을 떠도는 먼지(불을 끄면 사라진다) */
+	private setupDust(scene: THREE.Scene, tex: THREE.Texture): void {
+		const { spot } = this.lamp;
+		this.dustFrom.copy(spot.position);
+		const to = spot.target.position;
+		this.dustDir.subVectors(to, this.dustFrom);
+		this.dustLen = this.dustDir.length();
+		this.dustDir.normalize();
+		this.dustU.set(0, 1, 0).cross(this.dustDir).normalize();
+		this.dustV.crossVectors(this.dustDir, this.dustU).normalize();
+		// 알갱이마다 [축 위치, 각, 반지름 비율, 위상]
+		this.dustSeed = new Float32Array(DUST * 4);
+		for (let i = 0; i < DUST; i++) {
+			this.dustSeed[i * 4] = 0.18 + Math.random() * 0.7;
+			this.dustSeed[i * 4 + 1] = Math.random() * Math.PI * 2;
+			this.dustSeed[i * 4 + 2] = Math.sqrt(Math.random()) * 0.55;
+			this.dustSeed[i * 4 + 3] = Math.random() * 100;
+		}
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3));
+		const mat = new THREE.PointsMaterial({
+			map: tex,
+			color: 0xffe2b0,
+			size: 0.0065,
+			transparent: true,
+			opacity: 0.5,
+			depthWrite: false,
+			blending: THREE.AdditiveBlending
+		});
+		this.dust = new THREE.Points(geo, mat);
+		this.dust.frustumCulled = false;
+		scene.add(this.dust);
+	}
+
+	/** 철 소품: 달에 맞는 묶음만 보이고, 1월엔 달력을 넘긴다 */
+	private setupSeason(root: THREE.Object3D): void {
+		const xmas = root.getObjectByName('Season_Xmas');
+		const ny = root.getObjectByName('Season_NewYear');
+		const dec = root.getObjectByName('Calendar_Sheet');
+		const jan = root.getObjectByName('Calendar_Sheet_Jan');
+		if (xmas) xmas.visible = this.season === 'xmas';
+		if (ny) ny.visible = this.season === 'newyear';
+		if (dec) dec.visible = this.season !== 'newyear';
+		if (jan) jan.visible = this.season === 'newyear';
+		if (this.season !== 'xmas' || !xmas) return;
+		xmas.traverse((o) => {
+			const m = o as THREE.Mesh;
+			if (!m.isMesh || !m.name.startsWith('XmasBulb_')) return;
+			const mat = (m.material as THREE.MeshStandardMaterial).clone();
+			m.material = mat;
+			// 받은 모델의 전구는 다 흰색이라 묶음마다 옛 꼬마전구 색을 입힌다
+			const col = XMAS_COLORS[this.xmasBulbs.length % XMAS_COLORS.length];
+			mat.color.setHex(col);
+			mat.emissive.setHex(col);
+			mat.userData.base = Math.max(2, mat.emissiveIntensity);
+			this.xmasBulbs.push(mat);
+		});
 	}
 
 	pickTargets(): THREE.Object3D[] {
@@ -249,6 +372,10 @@ export class RoomEggs {
 				this.partyT = 0;
 				this.stage.visible = true;
 				this.fillCast();
+				return true;
+			case 'cassette':
+				if (this.tapeAnim) return false;
+				this.tapeAnim = { t: 0, dur: 0.5 };
 				return true;
 		}
 	}
@@ -296,6 +423,7 @@ export class RoomEggs {
 		}
 		this.mugAnim = this.mugAnim ? { t: 1e9, dur: 1 } : null;
 		this.diskAnim = this.diskAnim ? { t: 1e9, dur: 1 } : null;
+		this.tapeAnim = this.tapeAnim ? { t: 1e9, dur: 1 } : null;
 		this.steamOn = 0;
 		this.partyT = this.partyT >= 0 ? PARTY_SEC : -1;
 		this.update(0, new THREE.Vector3());
@@ -378,6 +506,32 @@ export class RoomEggs {
 			if (p >= 1) this.diskAnim = null;
 		}
 
+		// 카세트: 꾹 눌렀다 놓기
+		if (this.cassette && this.tapeAnim) {
+			const a = this.tapeAnim;
+			a.t += dt;
+			const p = Math.min(1, a.t / a.dur);
+			const press = bump(p / 0.45) * (p < 0.45 ? 1 : 0);
+			this.cassette.position.y = this.cassetteY0 - press * 0.004;
+			this.cassette.scale.set(1 + press * 0.04, 1 - press * 0.08, 1 + press * 0.04);
+			if (p >= 1) {
+				this.cassette.position.y = this.cassetteY0;
+				this.cassette.scale.set(1, 1, 1);
+				this.tapeAnim = null;
+			}
+		}
+
+		this.tickClock();
+		this.tickDust(dt, k);
+		if (this.xmasBulbs.length) {
+			// 색 묶음마다 번갈아 깜빡(느린 트윙클)
+			const t = performance.now() / 1000;
+			this.xmasBulbs.forEach((m, i) => {
+				const on = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 + i * 2.1));
+				m.emissiveIntensity = (m.userData.base as number) * on;
+			});
+		}
+
 		// 춤판
 		if (this.partyT >= 0) {
 			this.partyT += dt;
@@ -419,6 +573,50 @@ export class RoomEggs {
 				this.disco.intensity = 0;
 			}
 		}
+	}
+
+	/** 바늘을 지금 시각으로(초침은 1초마다 똑딱) */
+	private tickClock(): void {
+		if (!this.hands.length) return;
+		const d = new Date();
+		const sec = d.getSeconds();
+		const min = d.getMinutes() + sec / 60;
+		const hr = (d.getHours() % 12) + min / 60;
+		const TAU = Math.PI * 2;
+		for (const h of this.hands) {
+			const want = h.kind === 'h' ? (hr / 12) * TAU : h.kind === 'm' ? (min / 60) * TAU : (sec / 60) * TAU;
+			// 앞에서 볼 때 시계 방향 = 바깥(관람자) 축 기준 음의 회전
+			h.g.quaternion.setFromAxisAngle(h.axis, -(want - h.rest));
+		}
+	}
+
+	private tickDust(dt: number, lampK: number): void {
+		const pts = this.dust;
+		if (!pts) return;
+		const mat = pts.material as THREE.PointsMaterial;
+		mat.opacity = 0.75 * lampK;
+		pts.visible = lampK > 0.02;
+		if (!pts.visible) return;
+		this.dustT += dt;
+		const t = this.dustT;
+		const pos = pts.geometry.attributes.position as THREE.BufferAttribute;
+		const arr = pos.array as Float32Array;
+		const sd = this.dustSeed;
+		const tan = Math.tan(this.lamp.spot.angle);
+		for (let i = 0; i < DUST; i++) {
+			const ph = sd[i * 4 + 3];
+			// 축을 따라 아주 천천히 오르내리며, 각도 · 반지름도 살랑
+			const a = sd[i * 4] + Math.sin(t * 0.07 + ph) * 0.06;
+			const along = a * this.dustLen;
+			const ang = sd[i * 4 + 1] + t * 0.05 + Math.sin(t * 0.3 + ph) * 0.3;
+			const r = along * tan * sd[i * 4 + 2] * (0.9 + 0.1 * Math.sin(t * 0.5 + ph));
+			const cu = Math.cos(ang) * r;
+			const cv = Math.sin(ang) * r;
+			arr[i * 3] = this.dustFrom.x + this.dustDir.x * along + this.dustU.x * cu + this.dustV.x * cv;
+			arr[i * 3 + 1] = this.dustFrom.y + this.dustDir.y * along + this.dustU.y * cu + this.dustV.y * cv;
+			arr[i * 3 + 2] = this.dustFrom.z + this.dustDir.z * along + this.dustU.z * cu + this.dustV.z * cv;
+		}
+		pos.needsUpdate = true;
 	}
 }
 

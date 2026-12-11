@@ -260,6 +260,18 @@ class Synth {
 		this.noiseBurst(t + 0.05, 0.014, 0.18, 'bandpass', 2600, 3);
 	}
 
+	/** 카세트 재생 버튼 철컥 + 모터가 도는 웅- */
+	tape(): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		this.noiseBurst(t, 0.03, 0.35, 'bandpass', 1800, 2);
+		this.noiseBurst(t + 0.06, 0.02, 0.22, 'bandpass', 900, 2);
+		const o = this.tone(55, t + 0.1, 0.5, 0.04, 'sawtooth');
+		o?.frequency.exponentialRampToValueAtTime(95, t + 0.45);
+		this.noiseBurst(t + 0.1, 0.5, 0.05, 'bandpass', 3200, 1);
+	}
+
 	/** 본체 팬이 빨라지거나(up) 느려지는(down) 웅- 소리 */
 	fan(up: boolean): void {
 		const c = this.ctx;

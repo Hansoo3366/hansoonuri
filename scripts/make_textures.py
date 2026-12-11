@@ -1,5 +1,5 @@
 """
-책상 장면의 글씨 텍스처(메모 · 포스트잇 · 달력 · 디스켓 라벨)를 만든다.
+책상 장면의 글씨 텍스처(메모 · 포스트잇 · 달력 · 연하장 · 디스켓 라벨)를 만든다.
 
 실제 종이 스캔 텍스처(ambientCG Paper001, CC0) 위에 OFL 폰트로 글씨를 얹는다.
 - 손글씨: 나눔손글씨 펜(Nanum Pen Script, OFL)
@@ -77,8 +77,9 @@ def sticky_01443() -> None:
 	ink(img, d).save(OUT / 'sticky_01443.png')
 
 
-def calendar() -> None:
-	"""1996년 12월 달력(12월 1일 일요일). 9일에 빨간 동그라미."""
+def calendar(year: int = 1996, month: int = 12, name_en: str = 'DECEMBER', first: int = 0,
+			 circle: int = 9, note: str = '접속!', out: str = 'calendar_1996_12') -> None:
+	"""달력 한 장. first: 1일의 요일(0=일). circle 날에 빨간 동그라미 + 손글씨 메모."""
 	w, h = 768, 960
 	img = paper((w, h), (246, 243, 234), (200, 100))
 	head = ImageFont.truetype(GOTHIC_K, 150)
@@ -89,9 +90,9 @@ def calendar() -> None:
 	g = ImageDraw.Draw(img)
 	# 상단: 군청 띠 + 연도 · 월
 	g.rectangle((0, 0, w, 300), fill=(26, 44, 104))
-	g.text((48, 60), '1996', font=head, fill=(244, 232, 170))
-	g.text((w - 48, 30), '12', font=mon, fill=(255, 255, 255), anchor='ra')
-	g.text((50, 222), 'DECEMBER', font=dayf, fill=(150, 176, 232))
+	g.text((48, 60), str(year), font=head, fill=(244, 232, 170))
+	g.text((w - 48, 30), str(month), font=mon, fill=(255, 255, 255), anchor='ra')
+	g.text((50, 222), name_en, font=dayf, fill=(150, 176, 232))
 	# 요일
 	days = ['일', '월', '화', '수', '목', '금', '토']
 	cw = (w - 60) / 7
@@ -100,16 +101,33 @@ def calendar() -> None:
 		g.text((30 + cw * i + cw / 2, 350), t, font=dayf, fill=col, anchor='mm')
 	g.line((30, 390, w - 30, 390), fill=(120, 120, 130), width=3)
 	for d in range(1, 32):
-		r, c = divmod(d - 1, 7)
+		r, c = divmod(d - 1 + first, 7)
 		x = 30 + cw * c + cw / 2
 		y = 450 + r * 108
-		col = RED if c == 0 else (40, 74, 170) if c == 6 else (40, 40, 48)
+		col = RED if c == 0 or (month == 1 and d == 1) else (40, 74, 170) if c == 6 else (40, 40, 48)
 		g.text((x, y), str(d), font=numf, fill=col, anchor='mm')
-		if d == 9:
+		if d == circle:
 			g.ellipse((x - 50, y - 46, x + 50, y + 46), outline=RED, width=7)
-	# 손글씨 메모
-	img = ink(img, lambda g2: g2.text((470, 860), '접속!', font=pen, fill=RED), blur=0.5)
-	img.save(OUT / 'calendar_1996_12.png')
+	# 손글씨 메모: 마지막 줄 빈칸에, 빈칸이 없으면(1일이 늦은 달) 군청 띠 위에 흰 펜으로
+	if (31 + first) % 7 and (31 + first) % 7 <= 4:
+		img = ink(img, lambda g2: g2.text((470, 860), note, font=pen, fill=RED), blur=0.5)
+	else:
+		ImageDraw.Draw(img).text((w - 52, 262), note, font=ImageFont.truetype(PEN, 64), fill=(255, 236, 160), anchor='rm')
+	img.save(OUT / f'{out}.png')
+
+
+def new_year_card() -> None:
+	"""1997년 연하장 속지: 붉은 테두리 + 근하신년 + 손글씨 인사."""
+	w, h = 760, 440
+	img = paper((w, h), (250, 247, 240), (500, 300))
+	g = ImageDraw.Draw(img)
+	g.rectangle((14, 14, w - 14, h - 14), outline=(178, 40, 36), width=6)
+	g.rectangle((26, 26, w - 26, h - 26), outline=(204, 160, 60), width=2)
+	g.text((w / 2, 120), '근하신년', font=ImageFont.truetype(GOTHIC_K, 104), fill=(178, 40, 36), anchor='mm')
+	g.text((w / 2, 210), '1997 정축년 · 소띠 해', font=ImageFont.truetype(GOTHIC_B, 40), fill=(150, 112, 40), anchor='mm')
+	f = ImageFont.truetype(PEN, 66)
+	ink(img, lambda g2: (g2.text((w / 2, 300), '새해 복 많이 받으세요!', font=f, fill=INK, anchor='mm'),
+						g2.text((w - 70, 372), '- 한수 -', font=f, fill=INK, anchor='rm'))).save(OUT / 'new_year_card.png')
 
 
 def floppy_label(name: str, text: str, stripe) -> None:
@@ -149,6 +167,8 @@ def main() -> None:
 	memo('memo_3', (248, 210, 210), ['P: 이전', 'N: 다음'], crop=(300, 900), rot=-1)
 	sticky_01443()
 	calendar()
+	calendar(1997, 1, 'JANUARY', first=3, circle=1, note='새해 첫 접속', out='calendar_1997_01')
+	new_year_card()
 	floppy_label('floppy_1', '백업 #1', (52, 104, 200))
 	floppy_label('floppy_2', '통신 #2', (200, 70, 60))
 	floppy_label('floppy_3', '자료 #3', (56, 156, 92))
