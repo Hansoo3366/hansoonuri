@@ -124,8 +124,10 @@ export class Engine {
 
 	loadCyber(): Promise<CyberScene> {
 		if (this.cyber) return Promise.resolve(this.cyber);
-		this.cyberLoading ??= import('./cyber').then((mod) => {
+		this.cyberLoading ??= import('./cyber').then(async (mod) => {
 			const c = new mod.CyberScene(this.renderer, this.camera, this.lite, this.w / this.h);
+			// 모델을 못 받아도 사이버 공간은 열린다(캐릭터 · 빌딩만 빠짐)
+			await c.loadModels().catch((e) => console.warn('[cyber] models', e));
 			c.setSize(this.w, this.h);
 			this.cyber = c;
 			return c;

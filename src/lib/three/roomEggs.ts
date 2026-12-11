@@ -2,10 +2,10 @@
  * 책상 이스터에그: 소품을 누르면 반응한다(책상 전경에서만).
  * - 스탠드: 불 끄기/켜기 · 본체: TURBO 66 ↔ 33(꺼지면 LED · 커서가 느려진다)
  * - 모뎀: 다이얼업 · 머그컵: 들어 올려 홀짝 + 김 · 플로피 박스: 뚜껑이 열리고 디스크가 튀어나온다
- * - 키보드: 공책 위에서 오리지널 복셀 캐릭터 셋이 칩튠에 맞춰 춤춘다
+ * - 키보드: 공책 위에서 사이버 공간 캐릭터 셋(받은 3D 모델)이 칩튠에 맞춰 춤춘다
  */
 import * as THREE from 'three';
-import { makeCritter, makeGuide } from './sprites';
+import { loadCyberModels, type Rigged } from './cyberModels';
 
 export type PropKey = 'lamp' | 'turbo' | 'modem' | 'mug' | 'floppy' | 'keyboard';
 
@@ -106,6 +106,8 @@ export class RoomEggs {
 	private disk: THREE.Group | null = null;
 	private diskAnim: Anim | null = null;
 	private dancers: { obj: THREE.Object3D; x: number; z: number; ph: number }[] = [];
+	private rigs: Rigged[] = [];
+	private castLoaded = false;
 	private stage = new THREE.Group();
 	private disco: THREE.PointLight;
 	private partyT = -1;
@@ -189,12 +191,15 @@ export class RoomEggs {
 		this.stage.position.set(0, nbBox.max.y, 0);
 		this.stage.visible = false;
 		scene.add(this.stage);
-		const cast: [THREE.Object3D, number, number][] = [
-			[makeCritter('cat', 0.05), cx - 0.058, cz + 0.035],
-			[makeGuide(0.0046).group, cx, cz - 0.02],
-			[makeCritter('floppy', 0.05), cx + 0.058, cz + 0.035]
+		// 사이버 공간 캐릭터(받은 모델)를 아주 작게. 모델은 처음 춤판을 열 때 불러 채운다
+		const cast: [number, number, number][] = [
+			[cx - 0.058, cz + 0.035, 0.065],
+			[cx, cz - 0.02, 0.068],
+			[cx + 0.058, cz + 0.035, 0.06]
 		];
-		cast.forEach(([obj, x, z], i) => {
+		cast.forEach(([x, z, k], i) => {
+			const obj = new THREE.Group();
+			obj.userData.k = k;
 			this.stage.add(obj);
 			this.dancers.push({ obj, x, z, ph: i });
 		});
@@ -242,8 +247,35 @@ export class RoomEggs {
 				}
 				this.partyT = 0;
 				this.stage.visible = true;
+				this.fillCast();
 				return true;
 		}
+	}
+
+	private fillCast(): void {
+		if (this.castLoaded) return;
+		this.castLoaded = true;
+		loadCyberModels()
+			.then((m) => {
+				const cat = m.cat();
+				const guide = m.guide();
+				if (guide.screen) {
+					guide.screen.emissiveIntensity = 2;
+				}
+				const parts = [cat.root, guide.root, m.floppy()];
+				parts.forEach((o, i) => {
+					const d = this.dancers[i].obj;
+					// 내부 단위 1 → 공책 위 크기(사이버 공간보다 훨씬 작게)
+					const inner = new THREE.Group();
+					inner.scale.setScalar(d.userData.k as number);
+					inner.add(o);
+					d.add(inner);
+				});
+				this.rigs = [cat, guide];
+			})
+			.catch(() => {
+				this.castLoaded = false;
+			});
 	}
 
 	/** 춤판을 끝낸다(캐릭터가 쏙 들어간다) */
@@ -377,6 +409,7 @@ export class RoomEggs {
 				o.position.set(x, y + (1 - pop) * -0.01, d.z);
 				o.rotation.set(0, ry, rz);
 			}
+			for (const r of this.rigs) r.mixer.update(dt * 1.4);
 			this.disco.intensity = 0.28 * pop * (0.6 + 0.4 * (1 - ph));
 			this.disco.color.setHex(Math.floor(beat) % 2 ? 0x40f0ff : 0xff3cf0);
 			if (t >= PARTY_SEC) {

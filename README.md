@@ -118,7 +118,7 @@ WebGL이 없거나 OS에서 "동작 줄이기(prefers-reduced-motion)"를 켜면
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `npm run assets` | 받은 에셋(`assets/vendor/`, 출처는 `docs/assets.md`)으로 책상 씬 재조립 → `static/models/desk.glb` (Blender 5.x 필요, PATH에 `blender`) |
+| `npm run assets` | 받은 에셋(`assets/vendor/`, 출처는 `docs/assets.md`)으로 책상 씬 재조립 → `static/models/desk.glb` · `cyber.glb` (Blender 5.x 필요, PATH에 `blender`) |
 | `npm run assets -- -- --render` | 위 + 검수용 프리뷰 렌더 `assets/previews/*.png` |
 | `npm run draco` | `three` 패키지의 Draco 디코더를 `static/draco/`로 복사 (three 버전을 올린 뒤 실행) |
 | `npm run og` | `assets/previews/01_desk_hero.png` → `static/og-image.png` (1200×630) |
@@ -149,5 +149,5 @@ src/lib/three/             room(책상) · crt(화면 셰이더) · cyber(사이
 src/lib/audio/synth.ts     Web Audio 합성음
 src/lib/components/        게시판 · 명령줄 · HUD · 본문(Reader) · SEO
 static/                    models · draco · fonts · og-image
-scripts/                   build_scene.py (Blender) · make_textures.py · make-og.mjs
+scripts/                   build_scene.py · build_cyber.py (Blender) · make_textures.py · make-og.mjs
 ```

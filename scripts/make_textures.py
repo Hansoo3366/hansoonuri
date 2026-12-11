@@ -124,6 +124,24 @@ def floppy_label(name: str, text: str, stripe) -> None:
 	ink(img, lambda g2: g2.text((40, 90), text, font=f, fill=INK)).save(OUT / f'{name}.png')
 
 
+def floppy_face() -> None:
+	"""사이버 공간의 떠돌이 디스켓 라벨: 매직으로 그린 얼굴."""
+	w, h = 512, 384
+	img = paper((w, h), (244, 242, 236), (300, 500))
+	g = ImageDraw.Draw(img)
+	g.rectangle((0, 0, w, 56), fill=(214, 60, 168))
+	f = ImageFont.truetype(PEN, 64)
+
+	def d(g2: ImageDraw.ImageDraw) -> None:
+		for cx in (170, 342):
+			g2.ellipse((cx - 26, 150, cx + 26, 222), fill=INK)
+			g2.ellipse((cx - 8, 162, cx + 6, 180), fill=(250, 250, 250))
+		g2.arc((206, 196, 306, 270), 20, 160, fill=RED, width=9)
+		g2.text((350, 300), '떠돌이', font=f, fill=INK)
+
+	ink(img, d).save(OUT / 'floppy_face.png')
+
+
 def main() -> None:
 	OUT.mkdir(parents=True, exist_ok=True)
 	memo('memo_1', (250, 232, 140), ['ATDT 01443', 'HANSOONURI'], crop=(100, 100), rot=-2)
@@ -134,6 +152,7 @@ def main() -> None:
 	floppy_label('floppy_1', '백업 #1', (52, 104, 200))
 	floppy_label('floppy_2', '통신 #2', (200, 70, 60))
 	floppy_label('floppy_3', '자료 #3', (56, 156, 92))
+	floppy_face()
 	print('textures ->', OUT)
 
 

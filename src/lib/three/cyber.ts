@@ -1,6 +1,7 @@
 /**
  * 장면 3: 사이버 공간(cyber). 게시판에 들어갈 때 동적 import() 로 불러온다.
- * 트론 · 신스웨이브 풍: 보랏빛 지평선 하늘과 별 · 줄무늬 해 · 와이어프레임 산 · 네온 격자 바닥 · 데이터 타워 · 글 패널 ·
+ * 트론 · 신스웨이브 풍: 보랏빛 지평선 하늘과 별 · 줄무늬 해 · 와이어프레임 산 · 네온 격자 바닥 · 밤의 빌딩 · 글 패널 ·
+ * 캐릭터 · 빌딩은 받은 3D 모델(cyber.glb, cyberModels.ts) ·
  * pmndrs/postprocessing 블룸(mipmapBlur, luminanceThreshold 1.0 + HDR emissive) · 워프 진입.
  */
 import * as THREE from 'three';
@@ -16,15 +17,11 @@ import { allDocs, postDocs, site, type Doc } from '#lib/content.ts';
 import { SECRET_KEY } from '#lib/eggs.svelte.ts';
 import { FONT } from './crt';
 import type { Pose } from './room';
-import {
-	makeBubble,
-	makeCritter,
-	makeGuide,
-	makeHeart,
-	makeQuestionBlock,
-	type CritterKind,
-	type Guide
-} from './sprites';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { guideFace, loadCyberModels, type GuideModel, type Rigged } from './cyberModels';
+import { makeBubble, makeHeart } from './sprites';
+
+type CritterKind = 'floppy' | 'cat';
 
 const CYBER_FOV = 55;
 
@@ -182,41 +179,6 @@ void main(){
 	vec3 col = mix(vec3(1.0, 0.12, 0.55), vec3(1.0, 0.86, 0.3), smoothstep(0.08, 0.92, y));
 	col *= 1.12 * mix(0.75, 1.0, smoothstep(1.0, 0.9, r));
 	gl_FragColor = vec4(col, 1.0);
-}`;
-
-const towerVert = /* glsl */ `
-varying vec3 vWorld;
-varying vec3 vNormal;
-varying float vSeed;
-void main(){
-	vec4 w = modelMatrix * instanceMatrix * vec4(position,1.0);
-	vWorld = w.xyz;
-	vNormal = normal;
-	vSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
-	gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-const towerFrag = /* glsl */ `
-uniform float uTime;
-uniform vec3 uCam;
-varying vec3 vWorld;
-varying vec3 vNormal;
-varying float vSeed;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-void main(){
-	vec3 col = vec3(0.006, 0.008, 0.03);
-	vec2 f = abs(vNormal.x) > 0.5 ? vWorld.zy : (abs(vNormal.z) > 0.5 ? vWorld.xy : vec2(-1.0));
-	if (f.x > -0.5 || f.y > -0.5) {
-		vec2 cell = floor(f / vec2(0.42, 0.3));
-		vec2 lp = fract(f / vec2(0.42, 0.3));
-		float box = step(0.18, lp.x) * step(lp.x, 0.82) * step(0.25, lp.y) * step(lp.y, 0.75);
-		float h = hash(cell + vSeed * 91.0);
-		float flick = step(0.35, hash(cell + floor(uTime * (0.3 + h)) + vSeed));
-		float on = step(0.86, h) * flick * box;
-		vec3 wc = mix(vec3(0.12, 0.25, 1.0), vec3(0.3, 1.0, 1.0), step(0.95, h));
-		col += wc * on * (0.55 + 0.9 * step(0.97, h));
-	}
-	float fade = exp(-length(vWorld - uCam) * 0.02);
-	gl_FragColor = vec4(col * fade, 1.0);
 }`;
 
 // ---------------------------------------------------------------- 배경 산
@@ -448,7 +410,6 @@ export class CyberScene {
 	private bloom: BloomEffect | null = null;
 	private ca: ChromaticAberrationEffect | null = null;
 	private gridMat: THREE.ShaderMaterial;
-	private towerMat: THREE.ShaderMaterial;
 	private streaks: THREE.LineSegments;
 	private sky: THREE.Mesh;
 	private sunMat: THREE.ShaderMaterial;
@@ -467,11 +428,17 @@ export class CyberScene {
 	private camPos = new THREE.Vector3();
 	private hoverKey: string | null = null;
 	/** 누리봇: 보고 있는 패널 옆으로 걸어오는 안내 로봇 */
-	private guide: Guide;
+	private guide = { group: new THREE.Group(), model: null as GuideModel | null };
+	/** 누리봇 얼굴(초록 인광 화면): 뜬 눈 · 감은 눈 */
+	private faces: THREE.CanvasTexture[] = [];
+	private guideWalkK = 0;
+	private guideHeading = 0;
+	private guideYaw = 0;
 	private guidePos = new THREE.Vector3(0, 0, 12);
 	/** 복도를 뛰어다니는 떠돌이들 */
 	private critters: {
 		obj: THREE.Object3D;
+		rig: Rigged | null;
 		kind: CritterKind;
 		x: number;
 		z: number;
@@ -486,7 +453,8 @@ export class CyberScene {
 	private guideSpin = 0;
 	private bubble: { s: THREE.Sprite; t: number } | null = null;
 	private hearts: { s: THREE.Sprite; v: THREE.Vector3; t: number }[] = [];
-	private qblock: THREE.Object3D;
+	/** 비밀 표지: 도움말 패널 옆에서 빙글 도는 CD */
+	private qblock = new THREE.Group();
 
 	constructor(
 		private readonly renderer: THREE.WebGLRenderer,
@@ -543,45 +511,18 @@ export class CyberScene {
 		grid.position.z = -L / 2;
 		s.add(grid);
 
-		// --- 데이터 타워 ---
-		const towerCount = 80 + postDocs.length * 2;
-		this.towerMat = new THREE.ShaderMaterial({
-			uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } },
-			vertexShader: towerVert,
-			fragmentShader: towerFrag
-		});
-		const towers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.towerMat, towerCount);
-		const edgeBase = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
-		const ePos = edgeBase.getAttribute('position');
-		const lines: number[] = [];
-		const cols: number[] = [];
-		const m4 = new THREE.Matrix4();
-		const v = new THREE.Vector3();
-		const cA = HDR(0x2a3cd0, 1.3);
-		const cB = HDR(0x2ad0d0, 2.2);
-		const cC = HDR(0xd040e0, 1.5);
-		for (let i = 0; i < towerCount; i++) {
-			const far = i % 4 === 0;
-			// 먼 타워는 복도 끝의 해를 가리지 않도록 가운데를 비운다
-			const x = (Math.random() < 0.5 ? -1 : 1) * (far ? 13 + Math.random() * 34 : 15 + Math.random() * 32);
-			const z = far ? -L - 8 - Math.random() * 46 : 14 - Math.random() * (L + 10);
-			const w = 1 + Math.random() * 3;
-			const h = 3 + Math.random() * (far ? 26 : 16);
-			m4.compose(new THREE.Vector3(x, h / 2, z), new THREE.Quaternion(), new THREE.Vector3(w, h, w));
-			towers.setMatrixAt(i, m4);
-			const col = i % 5 === 0 ? cB : i % 3 === 0 ? cC : cA;
-			for (let k = 0; k < ePos.count; k++) {
-				v.fromBufferAttribute(ePos, k).applyMatrix4(m4);
-				lines.push(v.x, v.y, v.z);
-				cols.push(col.r, col.g, col.b);
-			}
-		}
-		towers.instanceMatrix.needsUpdate = true;
-		s.add(towers);
-		const eg = new THREE.BufferGeometry();
-		eg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-		eg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-		s.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false })));
+		// --- 조명: 받은 모델(PBR)용. 보랏빛 하늘 + 해 쪽에서 오는 분홍 역광 + 약한 환경 반사 ---
+		const pmrem = new THREE.PMREMGenerator(renderer);
+		s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+		s.environmentIntensity = 0.35;
+		pmrem.dispose();
+		s.add(new THREE.HemisphereLight(0x9c8cff, 0x1a0830, 1.4));
+		const key = new THREE.DirectionalLight(0xffe6ff, 1.6);
+		key.position.set(3, 6, 8);
+		s.add(key);
+		const rim = new THREE.DirectionalLight(0xff4ccf, 1.2);
+		rim.position.set(0, 3, -10);
+		s.add(rim);
 
 		// --- 워프: 화면 포털과 속도선 ---
 		this.portal = new THREE.Mesh(
@@ -622,16 +563,16 @@ export class CyberScene {
 		this.buildPanels();
 		this.setupComposer();
 
-		// --- 오리지널 복셀 캐릭터 ---
-		this.guide = makeGuide();
+		// --- 캐릭터: 자리만 먼저 잡고 모델은 loadModels() 가 채운다 ---
 		this.guide.group.position.copy(this.guidePos);
 		s.add(this.guide.group);
 		const kinds: CritterKind[] = ['floppy', 'cat'];
 		kinds.forEach((kind, i) => {
-			const obj = makeCritter(kind);
+			const obj = new THREE.Group();
 			s.add(obj);
 			this.critters.push({
 				obj,
+				rig: null,
 				kind,
 				spin: 0,
 				x: (Math.random() * 2 - 1) * 1.6,
@@ -642,9 +583,6 @@ export class CyberScene {
 				vis: 1
 			});
 		});
-
-		// 비밀 패널 앞에서 빙글 도는 물음표 블록
-		this.qblock = makeQuestionBlock(0.065);
 		s.add(this.qblock);
 
 		// 폰트가 늦게 오면 패널을 다시 그린다
@@ -654,6 +592,56 @@ export class CyberScene {
 				.then(() => this.redrawPanels())
 				.catch(() => {});
 		}
+	}
+
+	/** 받은 모델(cyber.glb)을 불러와 캐릭터 자리 · 빌딩을 채운다 */
+	async loadModels(): Promise<void> {
+		const m = await loadCyberModels();
+		const s = this.scene;
+		const L = this.length;
+
+		// 누리봇: TV 화면에 초록 인광 얼굴
+		const g = m.guide();
+		this.guide.model = g;
+		this.guide.group.add(g.root);
+		this.faces = [g.screen?.map as THREE.CanvasTexture, guideFace(false)];
+		if (g.screen) g.screen.emissiveIntensity = 1.5;
+
+		for (const c of this.critters) {
+			if (c.kind === 'cat') {
+				c.rig = m.cat();
+				c.obj.add(c.rig.root);
+			} else {
+				c.obj.add(m.floppy());
+			}
+		}
+		this.qblock.add(m.disc());
+
+		// 밤의 빌딩: 13가지 모양을 복도 양옆 · 먼 끝에 흩어 놓는다(창문 불빛은 블룸으로 번진다)
+		const kinds = m.buildings;
+		const count = 80 + postDocs.length * 2;
+		const per: THREE.Matrix4[][] = kinds.map(() => []);
+		const q = new THREE.Quaternion();
+		const up = new THREE.Vector3(0, 1, 0);
+		for (let i = 0; i < count; i++) {
+			const far = i % 4 === 0;
+			// 먼 건물은 복도 끝의 해를 가리지 않도록 가운데를 비운다
+			const x = (Math.random() < 0.5 ? -1 : 1) * (far ? 14 + Math.random() * 34 : 16 + Math.random() * 30);
+			const z = far ? -L - 8 - Math.random() * 46 : 14 - Math.random() * (L + 10);
+			const h = far ? 16 + Math.random() * 26 : 8 + Math.random() * 16;
+			q.setFromAxisAngle(up, Math.floor(Math.random() * 4) * (Math.PI / 2));
+			per[i % kinds.length].push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(h, h, h)));
+		}
+		kinds.forEach((b, k) => {
+			const mat = (b.material as THREE.MeshStandardMaterial).clone();
+			mat.emissiveIntensity = 2.4;
+			const inst = new THREE.InstancedMesh(b.geometry, mat, per[k].length);
+			per[k].forEach((m4, j) => inst.setMatrixAt(j, m4));
+			inst.instanceMatrix.needsUpdate = true;
+			inst.computeBoundingSphere();
+			s.add(inst);
+		});
+		this.renderer.compile(s, this.camera);
 	}
 
 	private setPortraitDims() {
@@ -969,7 +957,7 @@ export class CyberScene {
 		if (c.kind === 'cat') {
 			for (let i = 0; i < 5; i++) {
 				const h = makeHeart(0.22 + Math.random() * 0.1);
-				h.position.copy(c.obj.position).add(new THREE.Vector3(0, 0.9, 0));
+				h.position.copy(c.obj.position).add(new THREE.Vector3(0, 0.75, 0));
 				this.scene.add(h);
 				this.hearts.push({
 					s: h,
@@ -992,8 +980,6 @@ export class CyberScene {
 		this.sky.position.copy(cam);
 		((this.sky.material as THREE.ShaderMaterial).uniforms.uTime as { value: number }).value = t;
 		this.sunMat.uniforms.uTime.value = t;
-		this.towerMat.uniforms.uTime.value = t;
-		(this.towerMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
 
 		for (const p of this.panels.values()) {
 			if (p.reveal < 1 && this.sinceEnter > p.delay) p.reveal = Math.min(1, p.reveal + dt / 0.55);
@@ -1046,13 +1032,23 @@ export class CyberScene {
 			if (dist > 30) this.guidePos.copy(target);
 			else if (dist > 0.01) this.guidePos.addScaledVector(d.normalize(), Math.min(dist, dt * (3 + dist * 0.9)));
 			const walking = dist > 0.08;
-			g.position.set(
-				this.guidePos.x,
-				walking ? Math.abs(Math.sin(t * 13)) * 0.16 : 0.04 + Math.sin(t * 2.2) * 0.03,
-				this.guidePos.z
-			);
+			this.guideWalkK += ((walking ? 1 : 0) - this.guideWalkK) * Math.min(1, dt * 8);
+			g.position.set(this.guidePos.x, 0, this.guidePos.z);
+			// 걸을 때는 가는 쪽을, 서 있으면 카메라를 본다
+			if (walking) this.guideHeading = Math.atan2(d.x, d.z);
 		}
-		g.rotation.y = Math.atan2(cam.x - g.position.x, cam.z - g.position.z);
+		const toCam = Math.atan2(cam.x - g.position.x, cam.z - g.position.z);
+		const head = this.guideWalkK > 0.5 ? this.guideHeading : toCam;
+		this.guideYaw = lerpAngle(this.guideYaw, head, Math.min(1, dt * 10));
+		g.rotation.y = this.guideYaw;
+		const gm = this.guide.model;
+		if (gm) {
+			// 서 있을 때는 걷기 동작의 첫 자세(두 발 모음)로 천천히 멈춘다
+			gm.walk.timeScale = this.guideWalkK > 0.02 ? 1.2 : 0;
+			if (this.guideWalkK <= 0.02) gm.walk.time += (0 - gm.walk.time) * Math.min(1, dt * 6);
+			gm.mixer.update(dt);
+		}
+		g.position.y = 0;
 		// 누르면 깡총 뛰며 한 바퀴
 		if (this.guideSpin > 0) {
 			this.guideSpin = Math.max(0, this.guideSpin - dt);
@@ -1063,7 +1059,7 @@ export class CyberScene {
 		if (this.bubble) {
 			const b = this.bubble;
 			b.t -= dt;
-			b.s.position.set(g.position.x, g.position.y + 1.45, g.position.z);
+			b.s.position.set(g.position.x, g.position.y + 1.4, g.position.z);
 			b.s.material.opacity = Math.min(1, b.t / 0.3);
 			if (b.t <= 0) {
 				this.scene.remove(b.s);
@@ -1084,7 +1080,7 @@ export class CyberScene {
 				this.hearts.splice(i, 1);
 			}
 		}
-		// 물음표 블록: 도움말 패널 위 하늘에서 빙글
+		// 비밀 CD: 도움말 패널 옆 하늘에서 빙글
 		const help = [...this.panels.values()].find((p) => p.doc.kind === 'help' && p.doc.key !== SECRET_KEY);
 		if (help) {
 			// 도움말 패널 오른쪽 위 모서리 바깥
@@ -1093,10 +1089,15 @@ export class CyberScene {
 				help.center.y + this.PH / 2 - 0.8 + Math.sin(t * 1.7) * 0.08,
 				help.center.z + 0.4
 			);
-			this.qblock.rotation.y = Math.atan2(cam.x - this.qblock.position.x, cam.z - this.qblock.position.z) + Math.sin(t * 1.3) * 0.45;
+			this.qblock.rotation.y = t * 1.6;
+			this.qblock.rotation.z = Math.sin(t * 0.9) * 0.12;
 		}
-		this.guide.eyes.visible = t % 3.7 > 0.14;
-		this.guide.led.visible = Math.sin(t * 5) > -0.2;
+		// 누리봇 눈 깜빡임
+		const scr = this.guide.model?.screen;
+		if (scr && this.faces.length) {
+			const want = this.faces[t % 3.7 > 0.14 ? 0 : 1];
+			if (scr.map !== want) scr.map = scr.emissiveMap = want;
+		}
 
 		// 떠돌이: 복도 가운데를 오가며 깡총. 카메라 → 초점 패널 사이에서는 몸을 줄여 숨는다
 		const a = new THREE.Vector2(cam.x, cam.z);
@@ -1117,16 +1118,22 @@ export class CyberScene {
 			c.vis += (want - c.vis) * Math.min(1, dt * 6);
 			c.obj.visible = c.vis > 0.02;
 			c.obj.scale.setScalar(Math.max(0.001, c.vis));
-			let hop = Math.abs(Math.sin(t * c.speed * 5 + c.phase)) * 0.22;
+			// 고양이는 걷는 동작으로 가는 쪽을 보고, 디스켓은 카메라를 보며 깡총
+			const cat = c.kind === 'cat';
+			let hop = cat ? 0 : Math.abs(Math.sin(t * c.speed * 5 + c.phase)) * 0.22;
 			let turn = 0;
 			if (c.spin > 0) {
 				c.spin = Math.max(0, c.spin - dt);
 				const k = 1 - c.spin / 0.6;
-				hop += Math.sin(Math.PI * k) * 0.6;
+				hop += Math.sin(Math.PI * k) * (cat ? 0.45 : 0.6);
 				turn = k * Math.PI * 2;
 			}
 			c.obj.position.set(c.x, hop, c.z);
-			c.obj.rotation.y = Math.atan2(cam.x - c.x, cam.z - c.z) + turn;
+			c.obj.rotation.y = (cat ? (c.dir > 0 ? 0 : Math.PI) : Math.atan2(cam.x - c.x, cam.z - c.z)) + turn;
+			if (c.rig) {
+				c.rig.walk.timeScale = c.spin > 0 ? 0 : c.speed * 1.1;
+				c.rig.mixer.update(dt);
+			}
 		}
 	}
 
@@ -1145,4 +1152,9 @@ export class CyberScene {
 			else mat?.dispose();
 		});
 	}
+}
+
+function lerpAngle(a: number, b: number, k: number): number {
+	const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+	return a + d * k;
 }

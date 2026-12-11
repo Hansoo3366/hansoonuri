@@ -193,9 +193,15 @@ def shrink_textures(objs, max_px: int) -> None:
 					n.image.scale(int(n.image.size[0] * k), int(n.image.size[1] * k))
 
 
-def set_image(objs, mat_key: str, img_path: Path) -> None:
+def set_image(objs, mat_key: str, img_path: Path, flip_v: bool = False) -> None:
 	"""mat_key 가 이름에 든 재질의 Base Color 텍스처를 바꾼다."""
 	img = load_img(img_path, 512)
+	if flip_v and not img.get('flipped'):
+		w, h = img.size
+		px = list(img.pixels)
+		row = w * 4
+		img.pixels = [v for y in range(h - 1, -1, -1) for v in px[y * row:(y + 1) * row]]
+		img['flipped'] = True
 	for o in objs:
 		for s in o.material_slots:
 			m = s.material
@@ -478,7 +484,7 @@ def build_floppies() -> None:
 			for s in m.material_slots:
 				if s.material and 'etiquette' in s.material.name:
 					s.material = s.material.copy()
-		set_image(o, 'etiquette', TEX / f'{tex}.png')
+		set_image(o, 'etiquette', TEX / f'{tex}.png', flip_v=True)  # 원본 라벨 UV 가 위아래로 뒤집혀 있다
 		shrink_textures(o, 512)
 		if i == 2:
 			allo.append(group('FloppyInBox_2', o))

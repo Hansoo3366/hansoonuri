@@ -1,7 +1,8 @@
 # 에셋 목록 및 라이선스 기록 (`docs/assets.md`)
 
 > 2026-12-11 개편: 책상 장면을 코드로 만든 도형에서 **받은 3D 모델 · 스캔 텍스처**로 바꿨다.
-> 원본은 `assets/vendor/`(git 제외), 조립은 `scripts/build_scene.py`, 글씨 텍스처는 `scripts/make_textures.py`.
+> 같은 날 사이버 공간의 복셀 캐릭터 · 상자 빌딩도 받은 모델(`static/models/cyber.glb`, `scripts/build_cyber.py`)로 바꿨다.
+> 원본은 `assets/vendor/`(git 제외), 조립은 `scripts/build_scene.py` · `scripts/build_cyber.py`, 글씨 텍스처는 `scripts/make_textures.py`.
 
 ## 1. 3D 모델
 
@@ -10,7 +11,11 @@
 | `Monitor_Root` · `DesktopCase_Root` · `Keyboard_Root` · `Mouse_Root` | Retro CRT Computer (1990s Desktop PC) | MadeByYeshe | CC BY 4.0 | https://sketchfab.com/3d-models/retro-crt-computer-1990s-desktop-pc-ea9faf1298d24497b916c27a4ea38636 | 화면 유리를 어두운 유리로 바꾸고, 그 곡면을 따라 `Screen` 격자(4:3)를 새로 만듦. 원래 화면 그림(스톡 사진)은 제외. 앞면에 7세그먼트 표시창 추가 |
 | `Mug_Root` | Coffee Mug (School Project) | Ole Gunnar Isager (FrenchBaguette) | CC BY 4.0 | https://sketchfab.com/3d-models/coffee-mug-school-project-5f5ccee1514c440887c072fae8e0d699 | 크기 조정 |
 | `Corkboard_Root` | Corkboard | Sousinho | CC BY 4.0 | https://sketchfab.com/3d-models/corkboard-1e5469eaf8b54337aacfc42a713b3a98 | 압정 3개만 남겨 메모 위로 옮김 |
-| `FloppyBox_Root` | Floppy Disk 3.5" | Kyan0s | CC BY 4.0 | https://sketchfab.com/3d-models/floppy-disk-35-4a7138b7a3054d83ab47eedd89d9952e | 라벨을 손글씨 라벨로 교체 |
+| `FloppyBox_Root` · 사이버 `Floppy_Root` | Floppy Disk 3.5" | Kyan0s | CC BY 4.0 | https://sketchfab.com/3d-models/floppy-disk-35-4a7138b7a3054d83ab47eedd89d9952e | 라벨을 손글씨 라벨(사이버 공간은 얼굴 라벨)로 교체 |
+| 사이버 `Guide_Root`(누리봇) | Robot Television | Cupencil Productions | CC BY 4.0 | https://sketchfab.com/3d-models/robot-television-3b870ac6f99d462a88baca5ab27ebc82 | 걷기 애니메이션 그대로, 화면에 초록 인광 얼굴(코드가 그림) |
+| 사이버 `Cat_Root` | Toon Cat FREE | Omabuarts Studio | CC BY 4.0 | https://sketchfab.com/3d-models/toon-cat-free-b2bd1ee7858444bda366110a2d960386 | 걷기 애니메이션 그대로 |
+| 사이버 `Bldg_00..12` | Low Poly Night City Building Skyline | 99.Miles | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-night-city-building-skyline-b0035b8713b048bb8ddf311ee67c28c8 | 한 덩어리를 건물 13채로 나눔, 창문 발광 강화 |
+| 사이버 `Disc_Root`(비밀 표지) | CD + Jewel Case | blue man group | CC BY 4.0 | https://sketchfab.com/3d-models/cd-jewel-case-f6c8386e76e54918b551ebdd276479dd | 케이스는 빼고 원판만 |
 | `Desk_Root` | Wooden Table 02 | Poly Haven | CC0 | https://polyhaven.com/a/wooden_table_02 | 1.28×0.72×0.74 m 로 늘림 |
 | `DeskLamp_Root` | Desk Lamp Arm 01 | Kuutti Siitonen · Yann Kervran | CC0 | https://polyhaven.com/a/desk_lamp_arm_01 | 전구 발광 색 |
 | `Notebook_Root` · `StickyPad_Root` | Office Notepads | Poly Haven | CC0 | https://polyhaven.com/a/office_notepads | 리갈패드 · 포스트잇 묶음만 사용 |
@@ -48,6 +53,7 @@ Poly Haven 은 2K glTF 를 `assets/vendor/polyhaven/<id>/` 에 받는다(각 폴
 - `Case_TurboDisplay`: 코드가 66/33 텍스처를 `map` · `emissiveMap` 으로 입힌다.
 - `DeskLamp_Bulb`: 스포트라이트 위치. 스탠드의 발광 재질은 켜기/끄기에 따라 밝기가 바뀐다.
 - `Mug_Root` · `FloppyBox_Root`/`FloppyInBox_2` · `Keyboard_Root` · `Notebook_Root`(춤판): 이스터에그.
+- `cyber.glb`: `Guide_Root`(애니메이션 `Guide_Walk`, 재질 `Guide_Screen`) · `Cat_Root`(`Cat_Walk`) · `Floppy_Root` · `Disc_Root` · `Bldg_NN`(키 1, 바닥 가운데 원점). 읽는 곳은 `src/lib/three/cyberModels.ts`.
 
 ## 5. 사이트 크레딧
 
