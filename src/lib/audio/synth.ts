@@ -2,10 +2,15 @@
  * Web Audio API 합성기: 대부분의 소리를 실시간으로 만든다.
  * - 모뎀 접속음: 다이얼 톤 → 01443 DTMF → 2100Hz 응답음 → V.32bis 핸드셰이크 잡음
  * - CRT 전원음, 워프 휘익 소리, 사이버 공간 앰비언스
- * - 타자기 소리만 실제 녹음(static/sounds, Freesound CC0 — static/sounds/CREDITS.md)
+ * - 글쇠 소리 3가지(KEY 명령): 타자기(실제 녹음, static/sounds · Freesound CC0 — static/sounds/CREDITS.md) ·
+ *   기계식(버클링 스프링 키보드풍 합성) · 비프(PC 스피커 사각파)
  * AudioContext 는 사용자의 첫 제스처(클릭 · 키 입력) 이후에만 만든다.
  */
 const KEY = 'hansoonuri:muted';
+const KEY_MODE = 'hansoonuri:keys';
+
+export type KeyMode = 'type' | 'mech' | 'beep';
+export const KEY_MODES: Record<KeyMode, string> = { type: '타자기', mech: '기계식', beep: '비프' };
 
 const DTMF: Record<string, [number, number]> = {
 	'1': [697, 1209],
@@ -26,9 +31,24 @@ class Synth {
 	private noise: AudioBuffer | null = null;
 	private amb: { gain: GainNode; stop: () => void } | null = null;
 	muted = false;
+	/** 글쇠 소리 모드(KEY 명령으로 바꾸고 이 브라우저에 기억한다) */
+	keyMode: KeyMode = 'type';
 
 	constructor() {
-		if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') this.muted = localStorage.getItem(KEY) === '1';
+		if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+			this.muted = localStorage.getItem(KEY) === '1';
+			const m = localStorage.getItem(KEY_MODE);
+			if (m === 'type' || m === 'mech' || m === 'beep') this.keyMode = m;
+		}
+	}
+
+	setKeyMode(m: KeyMode): void {
+		this.keyMode = m;
+		try {
+			localStorage.setItem(KEY_MODE, m);
+		} catch {
+			// 저장소를 못 쓰면 이번 방문 동안만
+		}
 	}
 
 	get ready(): boolean {
@@ -204,15 +224,39 @@ class Synth {
 		src.start();
 	}
 
-	/** 타자기 글쇠(녹음). space 는 띄어쓰기 소리 */
+	/** 글쇠 하나. space 는 띄어쓰기 소리. 모드에 따라 타자기(녹음) · 기계식 · 비프 */
 	key(kind: 'char' | 'space' = 'char'): void {
-		if (kind === 'space') this.playSample('space', 0.7, 0.04);
+		if (this.keyMode === 'mech') this.mechKey(kind === 'space' ? 0.75 : 1, 1);
+		else if (this.keyMode === 'beep') this.beepKey(kind === 'space' ? 660 : 1180 + Math.random() * 120, 0.022);
+		else if (kind === 'space') this.playSample('space', 0.7, 0.04);
 		else this.playSample('key', 0.8, 0.07);
 	}
 
-	/** 줄 끝: 종 '띵' + 캐리지 돌아가는 소리(녹음) */
+	/** Enter: 타자기는 종 '띵' + 캐리지(녹음), 기계식은 큰 글쇠 철컥, 비프는 '삑' */
 	carriage(): void {
-		this.playSample('ret', 1);
+		if (this.keyMode === 'mech') this.mechKey(0.6, 1.5);
+		else if (this.keyMode === 'beep') this.beepKey(880, 0.11);
+		else this.playSample('ret', 1);
+	}
+
+	/** 버클링 스프링풍: 스프링이 꺾이는 높은 '딸깍' + 스프링 울림 + 바닥에 닿는 '탁'. pitch < 1 이면 큰 글쇠 */
+	private mechKey(pitch: number, vol: number): void {
+		const c = this.ctx;
+		if (!c) return;
+		const t = c.currentTime;
+		const j = 1 + (Math.random() * 2 - 1) * 0.06;
+		this.noiseBurst(t, 0.012, 0.32 * vol, 'bandpass', 3600 * pitch * j, 2.2);
+		const ping = this.tone(2300 * pitch * j, t, 0.05, 0.022 * vol, 'triangle');
+		ping?.frequency.exponentialRampToValueAtTime(1900 * pitch * j, t + 0.05);
+		this.noiseBurst(t + 0.022, 0.03, 0.22 * vol, 'lowpass', 900 * pitch, 1);
+		this.tone(150 * pitch, t + 0.022, 0.04, 0.12 * vol, 'sine');
+	}
+
+	/** PC 스피커: 짧은 사각파 */
+	private beepKey(freq: number, dur: number): void {
+		const c = this.ctx;
+		if (!c) return;
+		this.tone(freq, c.currentTime, dur, 0.05, 'square');
 	}
 
 	/** CRT 전원: 쿵 + 디가우스 웅- + 아주 약한 고주파 */

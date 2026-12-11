@@ -28,6 +28,7 @@ export const COMPLETIONS = [
 	'ping 01443',
 	'matrix',
 	'llms',
+	'KEY',
 	'GAME',
 	'CHAT',
 	'login'
@@ -170,6 +171,7 @@ function help(): void {
 	out('  whoami     나는 누구          ls         디렉터리 보기');
 	out('  ping       01443 지연 시간    matrix     잠깐 코드 비');
 	out('  llms       /llms.txt 안내     clear      화면 지우기');
+	out('  KEY        글쇠 소리 바꾸기(타자기 · 기계식 · 비프)');
 	out('  GAME · CHAT 도 있습니다. ↑↓ 이전 명령 · Tab 자동완성');
 }
 

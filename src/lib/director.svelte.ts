@@ -10,7 +10,7 @@ import { page } from '$app/state';
 import { app, type Mode } from './app.svelte';
 import { detectCaps, isPortrait, TEXT_MODE_KEY } from './caps';
 import { docByKey, docByPath, nextPost, pageCount, pageOfPost, postDocs, prevPost, site } from './content';
-import { synth } from './audio/synth';
+import { KEY_MODES, synth, type KeyMode } from './audio/synth';
 import type { Engine } from './three/engine';
 import type { PropKey } from './three/roomEggs';
 import { egg, eggInput, endEgg, SECRET_KEY, secretCommand } from './eggs.svelte';
@@ -918,6 +918,30 @@ export async function submitWrite(): Promise<void> {
 	if (r) navLateral(boardPostHref(r.board, r.id));
 }
 
+/** KEY [타자기|기계식|비프]: 글쇠 소리 바꾸기(어디서나). 인자가 없으면 다음 모드로. 명령이 아니면 null */
+function keyCommand(v: string): string | null {
+	const m = /^key(?:\s+(\S+))?$/.exec(v);
+	if (!m) return null;
+	const order: KeyMode[] = ['type', 'mech', 'beep'];
+	const alias: Record<string, KeyMode> = {
+		타자기: 'type',
+		type: 'type',
+		'1': 'type',
+		기계식: 'mech',
+		mech: 'mech',
+		'2': 'mech',
+		비프: 'beep',
+		beep: 'beep',
+		'3': 'beep'
+	};
+	const want = m[1] ? alias[m[1]] : order[(order.indexOf(synth.keyMode) + 1) % order.length];
+	if (!want) return `KEY 다음에 ${order.map((k) => KEY_MODES[k]).join(' · ')} 중 하나를 쓰세요.`;
+	synth.unlock();
+	synth.setKeyMode(want);
+	synth.key();
+	return `글쇠 소리: ${KEY_MODES[want]}  (KEY ${order.map((k) => KEY_MODES[k]).join('|')})`;
+}
+
 export function run(input: string): void {
 	if (app.mode === 'screen') {
 		if (sysop.asking) {
@@ -939,6 +963,11 @@ export function run(input: string): void {
 	}
 	const v = input.trim().toLowerCase();
 	if (!v) return;
+	const keyMsg = keyCommand(v);
+	if (keyMsg) {
+		say(keyMsg);
+		return;
+	}
 	const term = termCommand(input, app.mode === 'screen');
 	if (term !== false) {
 		if (typeof term === 'string') say(term);
