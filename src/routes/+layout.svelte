@@ -8,6 +8,7 @@
 		back,
 		boot,
 		connect,
+		cyberStep,
 		focusCmd,
 		installDevConsole,
 		shutdown,
@@ -79,9 +80,24 @@
 			if (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'A') connect();
 			return;
 		}
+		// 사이버 공간: ←/→ 로 이전 · 다음 패널(명령줄이 비어 있을 때만, 글자 이동과 겹치지 않게)
+		if (app.mode === 'cyber' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+			const typing = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && (el as HTMLInputElement).value !== '');
+			if (!typing && cyberStep(e.key === 'ArrowRight' ? 1 : -1)) e.preventDefault();
+			return;
+		}
 		if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
 		// 편집기(입력칸 · 본문 칸)에서 치는 글자는 명령줄로 가져가지 않는다
 		if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') focusCmd();
+	}
+
+	// 사이버 공간: 3D 화면 위에서 휠을 굴리면 이전 · 다음 패널(읽기 창 스크롤은 그대로). 한 번 굴림에 한 칸
+	let wheelAt = 0;
+	function onWheel(e: WheelEvent) {
+		if (app.mode !== 'cyber' || e.target !== canvas || Math.abs(e.deltaY) < 20) return;
+		const now = performance.now();
+		if (now - wheelAt < 700) return;
+		if (cyberStep(e.deltaY > 0 ? 1 : -1)) wheelAt = now;
 	}
 
 	function toggleMute() {
@@ -92,7 +108,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKey} onpointerdown={() => synth.unlock()} />
+<svelte:window onkeydown={onKey} onwheel={onWheel} onpointerdown={() => synth.unlock()} />
 
 <div
 	class="app"

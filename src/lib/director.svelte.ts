@@ -9,7 +9,7 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { app, type Mode } from './app.svelte';
 import { detectCaps, isPortrait, TEXT_MODE_KEY } from './caps';
-import { docByKey, docByPath, nextPost, pageCount, pageOfPost, prevPost, site } from './content';
+import { docByKey, docByPath, nextPost, pageCount, pageOfPost, postDocs, prevPost, site } from './content';
 import { synth } from './audio/synth';
 import type { Engine } from './three/engine';
 import type { PropKey } from './three/roomEggs';
@@ -878,6 +878,22 @@ export function prev(): void {
 	if (app.mode !== 'cyber' || !d || d.kind !== 'post') return;
 	const n = prevPost(d.key);
 	if (n) navLateral(docHref(n));
+}
+
+/** 사이버 공간에서 휠 · ←/→: 이전 · 다음 패널로. 처음(전경)이면 앞으로 가면 첫 글로. 움직였으면 true */
+export function cyberStep(dir: 1 | -1): boolean {
+	if (app.mode !== 'cyber' || app.busy || app.secret) return false;
+	const d = app.cur ? docByKey(app.cur) : undefined;
+	if (d?.kind === 'post') {
+		if (dir > 0) next();
+		else prev();
+		return true;
+	}
+	if (dir > 0 && postDocs[0]) {
+		openKey(postDocs[0].key);
+		return true;
+	}
+	return false;
 }
 
 export function pageMove(delta: number): void {
