@@ -66,6 +66,8 @@ export class Engine {
 	private restKey: string | null = null;
 	private mouse = new THREE.Vector2();
 	private par = new THREE.Vector2();
+	/** 렌더 루프 · 포인터용 스크래치(매 프레임 새로 만들지 않는다) */
+	private sv = { right: new THREE.Vector3(), side: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), ndc: new THREE.Vector2() };
 	private raycaster = new THREE.Raycaster();
 	private raf = 0;
 	private running = false;
@@ -235,12 +237,11 @@ export class Engine {
 			const a = this.active === 'room' ? (this.restKind === 'zoom' ? 0.006 : 0.05) : 0.015;
 			const bob = 0;
 			void t;
-			const right = new THREE.Vector3().subVectors(this.rest.pos, this.rest.look);
-			const side = new THREE.Vector3(0, 1, 0).cross(right).normalize();
-			this.camera.position
-				.copy(this.rest.pos)
-				.addScaledVector(side, this.par.x * a)
-				.add(new THREE.Vector3(0, this.par.y * a * 0.6 + bob, 0));
+			const { right, side, up } = this.sv;
+			right.subVectors(this.rest.pos, this.rest.look);
+			side.crossVectors(up, right).normalize();
+			this.camera.position.copy(this.rest.pos).addScaledVector(side, this.par.x * a);
+			this.camera.position.y += this.par.y * a * 0.6 + bob;
 			this.camera.lookAt(this.rest.look);
 		}
 		if (this.active === 'room') {
@@ -504,10 +505,7 @@ export class Engine {
 
 	private ndc(e: PointerEvent | MouseEvent) {
 		const r = this.canvas.getBoundingClientRect();
-		return new THREE.Vector2(
-			((e.clientX - r.left) / r.width) * 2 - 1,
-			-(((e.clientY - r.top) / r.height) * 2 - 1)
-		);
+		return this.sv.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
 	}
 
 	private pick(e: PointerEvent | MouseEvent): { kind: HitKind; key?: string } | null {

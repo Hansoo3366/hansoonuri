@@ -24,6 +24,7 @@ import { makeBubble, makeHeart } from './sprites';
 import { drawRichCard } from './postCard';
 import { DataRain } from './dataRain';
 import { addNeonRim } from './neonRim';
+import { disposeScene } from './dispose';
 
 type CritterKind = 'floppy' | 'cat';
 
@@ -417,6 +418,18 @@ export class CyberScene {
 	private sinceEnter = 0;
 	private length: number;
 	private camPos = new THREE.Vector3();
+	/** updateCharacters 스크래치(매 프레임 새로 만들지 않는다) */
+	private sv = {
+		n: new THREE.Vector3(),
+		right: new THREE.Vector3(),
+		target: new THREE.Vector3(),
+		d: new THREE.Vector3(),
+		a: new THREE.Vector2(),
+		b: new THREE.Vector2(),
+		ab: new THREE.Vector2(),
+		p: new THREE.Vector2(),
+		q: new THREE.Vector2()
+	};
 	private hoverKey: string | null = null;
 	/** 누리봇: 보고 있는 패널 옆으로 걸어오는 안내 로봇 */
 	private guide = { group: new THREE.Group(), model: null as GuideModel | null };
@@ -1024,16 +1037,16 @@ export class CyberScene {
 		const fp = this.focusKey ? this.panels.get(this.focusKey) : null;
 		const g = this.guide.group;
 		if (fp) {
-			const n = new THREE.Vector3(Math.sin(fp.ry), 0, Math.cos(fp.ry));
-			const right = new THREE.Vector3(Math.cos(fp.ry), 0, -Math.sin(fp.ry));
+			const n = this.sv.n.set(Math.sin(fp.ry), 0, Math.cos(fp.ry));
+			const right = this.sv.right.set(Math.cos(fp.ry), 0, -Math.sin(fp.ry));
 			const toward = Math.sign(-fp.center.x) || 1;
 			const sgn = Math.sign(right.x * toward) || 1;
-			const target = fp.center
-				.clone()
+			const target = this.sv.target
+				.copy(fp.center)
 				.addScaledVector(right, sgn * (this.PW / 2 + 1.3))
 				.addScaledVector(n, -1.1)
 				.setY(0);
-			const d = target.clone().sub(this.guidePos);
+			const d = this.sv.d.subVectors(target, this.guidePos);
 			const dist = d.length();
 			if (dist > 30) this.guidePos.copy(target);
 			else if (dist > 0.01) this.guidePos.addScaledVector(d.normalize(), Math.min(dist, dt * (3 + dist * 0.9)));
@@ -1106,18 +1119,20 @@ export class CyberScene {
 		}
 
 		// 떠돌이: 복도 가운데를 오가며 깡총. 카메라 → 초점 패널 사이에서는 몸을 줄여 숨는다
-		const a = new THREE.Vector2(cam.x, cam.z);
-		const b = fp ? new THREE.Vector2(fp.center.x, fp.center.z) : a.clone().add(new THREE.Vector2(0, -1));
-		const ab = b.clone().sub(a);
+		const { a, b, ab, p, q } = this.sv;
+		a.set(cam.x, cam.z);
+		if (fp) b.set(fp.center.x, fp.center.z);
+		else b.set(cam.x, cam.z - 1);
+		ab.subVectors(b, a);
 		const top = 10;
 		const bottom = -this.length - 4;
 		for (const c of this.critters) {
 			if (c.spin <= 0) c.z += c.dir * c.speed * dt;
 			if (c.z < bottom) c.z = top;
 			if (c.z > top) c.z = bottom;
-			const p = new THREE.Vector2(c.x, c.z);
-			const h = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-4), 0, 1);
-			const off = p.distanceTo(a.clone().addScaledVector(ab, h));
+			p.set(c.x, c.z);
+			const h = THREE.MathUtils.clamp(q.subVectors(p, a).dot(ab) / Math.max(ab.lengthSq(), 1e-4), 0, 1);
+			const off = p.distanceTo(q.copy(a).addScaledVector(ab, h));
 			const want =
 				THREE.MathUtils.smoothstep(off, this.PW / 2 + 0.6, this.PW / 2 + 1.6) *
 				THREE.MathUtils.smoothstep(p.distanceTo(a), 4, 6.5);
@@ -1151,13 +1166,8 @@ export class CyberScene {
 	dispose(): void {
 		this.composer?.dispose();
 		this.rain.dispose();
-		this.scene.traverse((o) => {
-			const m = o as THREE.Mesh;
-			if (m.geometry) m.geometry.dispose();
-			const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-			if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-			else mat?.dispose();
-		});
+		// 패널 캔버스 · 누리봇 얼굴(감은 눈은 평소 안 붙어 있다) · PMREM 환경맵까지
+		disposeScene(this.scene, [...this.faces, ...[...this.panels.values()].map((p) => p.tex)]);
 	}
 }
 

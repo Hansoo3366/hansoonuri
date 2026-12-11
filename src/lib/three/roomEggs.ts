@@ -118,6 +118,7 @@ export class RoomEggs {
 	private steam: { s: THREE.Sprite; t: number }[] = [];
 	private steamOn = 0;
 	private mugTop = new THREE.Vector3();
+	private steamBase = new THREE.Vector3();
 	private lid: THREE.Object3D | null = null;
 	private lidRot = 0;
 	private disk: THREE.Group | null = null;
@@ -332,6 +333,11 @@ export class RoomEggs {
 		});
 	}
 
+	/** 장면에 늘 붙어 있지 않은 캔버스 텍스처(TURBO 66/33 중 꺼진 쪽 등): dispose 때 같이 해제 */
+	textures(): (THREE.Texture | null)[] {
+		return [this.tex66, this.tex33];
+	}
+
 	pickTargets(): THREE.Object3D[] {
 		return this.targets;
 	}
@@ -483,7 +489,7 @@ export class RoomEggs {
 			const s = st.s;
 			s.visible = steamK > 0.01;
 			if (!s.visible) continue;
-			const base = this.mugTop.clone();
+			const base = this.steamBase.copy(this.mugTop);
 			if (this.mug) base.y += this.mug.position.y - this.mugY0;
 			s.position.set(base.x + Math.sin(st.t * 9 + st.t * 3) * 0.012, base.y + st.t * 0.13, base.z);
 			const sz = 0.02 + st.t * 0.05;

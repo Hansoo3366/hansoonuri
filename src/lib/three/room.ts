@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { disposeScene } from './dispose';
 import { createCrt, type CrtScreen } from './crt';
 import { RoomEggs, type PropKey } from './roomEggs';
 
@@ -301,15 +302,9 @@ export class RoomScene {
 		});
 	}
 
+	/** 지오메트리 · 재질 · 텍스처(이스터에그 캔버스 포함) · PMREM 환경맵까지 해제 */
 	dispose(): void {
-		this.scene.traverse((o) => {
-			const m = o as THREE.Mesh;
-			if (m.isMesh) {
-				m.geometry.dispose();
-				const mats = Array.isArray(m.material) ? m.material : [m.material];
-				mats.forEach((x) => x.dispose());
-			}
-		});
+		disposeScene(this.scene, this.eggs?.textures() ?? []);
 	}
 }
 
