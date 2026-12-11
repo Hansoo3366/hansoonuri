@@ -35,6 +35,8 @@ interface AppState {
 	page: number;
 	/** 사이버 공간 비밀 패널을 보는 중 */
 	secret: boolean;
+	/** 줌 직후 게시판이 위에서 아래로 그려지는 중 */
+	scan: boolean;
 }
 
 export const app: AppState = $state({
@@ -68,7 +70,8 @@ export const app: AppState = $state({
 	slow: false,
 	/** 게시판 쪽(0부터) */
 	page: 0,
-	secret: false
+	secret: false,
+	scan: false
 });
 
 /** 게시판이 모니터 베젤 안에 놓이는지(하이브리드 방식 B) */

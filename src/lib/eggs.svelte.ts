@@ -1,19 +1,22 @@
 /**
  * 게시판 숨은 명령어 이스터에그: 숫자야구(GAME) · 누리봇 대화방(CHAT) · 짧은 대답(VER · TIME · DANCE).
+ * 유닉스풍 명령(neofetch · grep …)은 term.svelte.ts 가 같은 창(kind 'term')에 출력한다.
  * 도움말에는 싣지 않는다. 비밀 패널 · 누리봇 말풍선이 힌트를 준다.
  */
 import { synth } from './audio/synth';
+import { stopTerm, termInput } from './term.svelte';
 
 /** 사이버 공간 비밀 패널의 키(글 목록 · 주소에는 없다) */
 export const SECRET_KEY = 'secret';
 
 export interface EggLine {
-	who: 'sys' | 'bot' | 'me';
+	/** out: 터미널 출력(공백 그대로) · pal: 16색 견본 줄 */
+	who: 'sys' | 'bot' | 'me' | 'out' | 'pal';
 	text: string;
 }
 
 interface EggState {
-	kind: 'baseball' | 'chat' | null;
+	kind: 'baseball' | 'chat' | 'term' | null;
 	title: string;
 	lines: EggLine[];
 	answer: string;
@@ -31,13 +34,14 @@ export const egg: EggState = $state({
 });
 
 const MAX_TRIES = 10;
-const KEEP = 40;
+const KEEP = 60;
 
-function push(who: EggLine['who'], text: string) {
+export function push(who: EggLine['who'], text: string) {
 	egg.lines = [...egg.lines.slice(-(KEEP - 1)), { who, text }];
 }
 
 export function endEgg(): void {
+	if (egg.kind === 'term') stopTerm();
 	egg.kind = null;
 	egg.lines = [];
 }
@@ -147,10 +151,11 @@ export function eggInput(raw: string): boolean {
 	if (!egg.kind) return false;
 	const v = raw.trim();
 	if (!v) return true;
-	if (/^(p|x|q|\/q|나가기)$/i.test(v)) {
+	if (/^(p|x|q|\/q|exit|나가기)$/i.test(v)) {
 		endEgg();
 		return true;
 	}
+	if (egg.kind === 'term') return termInput(v);
 	if (egg.kind === 'baseball') baseball(v.toLowerCase());
 	else chat(v);
 	return true;

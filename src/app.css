@@ -15,6 +15,14 @@
 	font-style: normal;
 	font-display: swap;
 }
+/* 터미널 출력(neofetch 등)만: 고정폭이라야 ASCII 그림이 맞는다. 쓰일 때만 받는다 */
+@font-face {
+	font-family: 'GalmuriMono11';
+	src: url('/fonts/GalmuriMono11.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
 
 :root {
 	--void: #02020a;
@@ -800,6 +808,27 @@ html.nogl .loader {
 .egg-log .me {
 	color: #fff;
 }
+/* 숨은 터미널(neofetch · grep …): 공백 그대로, 넘치면 가로로 밀어 본다 */
+.egg-log .out {
+	white-space: pre;
+	font-family: 'GalmuriMono11', var(--body);
+	color: var(--cyan);
+	overflow-x: auto;
+}
+.egg-log .pal {
+	display: flex;
+	gap: 0;
+	padding-left: 21ch;
+}
+.egg-log .pal i {
+	width: 2ch;
+	height: 1em;
+}
+@container (max-width: 520px) {
+	.egg-log .pal {
+		padding-left: 0;
+	}
+}
 /* 자기소개 탭: 게시판 화면 안에서 바로 보인다 */
 .profile {
 	padding: 14px 1ch 6px;
@@ -1407,4 +1436,19 @@ html:not(.js) .reader-wrap:not(:empty) {
 }
 html:not(.js) body {
 	overflow: auto;
+}
+
+/* 14.4k 스캔 그리기: 줌 직후 게시판이 위에서 아래로 몇 줄씩 그려진다 */
+@media (prefers-reduced-motion: no-preference) {
+	.app.scan .term-in {
+		animation: scan-draw 0.3s steps(14) both;
+	}
+}
+@keyframes scan-draw {
+	from {
+		clip-path: inset(0 0 100% 0);
+	}
+	to {
+		clip-path: inset(0 0 0 0);
+	}
 }

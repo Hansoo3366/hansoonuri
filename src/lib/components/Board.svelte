@@ -11,6 +11,15 @@
 	import { writer } from '#lib/bbs.svelte.ts';
 	import { aboutHref, boardHref, bbsHref } from '#lib/paths.ts';
 	import BbsView from './BbsView.svelte';
+	import MatrixRain from './MatrixRain.svelte';
+	import StatusLine from './StatusLine.svelte';
+	import { fx } from '#lib/term.svelte.ts';
+
+	/** neofetch 아래 16색 견본(VGA 16색) */
+	const PAL = [
+		'#000000', '#aa0000', '#00aa00', '#aa5500', '#0000aa', '#aa00aa', '#00aaaa', '#aaaaaa',
+		'#555555', '#ff5555', '#55ff55', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#ffffff'
+	];
 
 	/** 지금 게시판: 작업실(work) · 글방(article) · 음악감상실(music) · 자기소개(about) */
 	const where = $derived(
@@ -75,6 +84,7 @@
 <main class="term" inert={app.booted && app.mode !== 'screen'} aria-label="{site.name} 게시판">
 	<div class="term-in">
 		<h1>{site.name}<small>{site.nameEn}</small></h1>
+		{#if fx.matrix}<MatrixRain />{/if}
 
 		<!-- 글쓰는 동안에는 다른 게시판으로 못 가게 잠근다(Esc 로 편집기를 닫으면 풀림) -->
 		<nav class="tabs" class:locked={!!writer.board} aria-label="게시판 메뉴" inert={!!writer.board}>
@@ -93,7 +103,9 @@
 			<ol class="egg-log" bind:this={logEl} aria-live="polite" aria-label={egg.title}>
 				{#each egg.lines as l, i (i)}
 					<li class={l.who}>
-						{#if l.who === 'bot'}<b>[누리봇]</b> {:else if l.who === 'me' && egg.kind === 'chat'}<b>[손님]</b> {/if}{l.text}
+						{#if l.who === 'pal'}{#each PAL as c (c)}<i style:background={c}></i>{/each}{:else if l.who === 'bot'}<b
+								>[누리봇]</b
+							> {:else if l.who === 'me' && egg.kind === 'chat'}<b>[손님]</b> {/if}{l.text}
 					</li>
 				{/each}
 			</ol>
@@ -215,4 +227,5 @@
 		{/if}
 	</div>
 	<CommandLine id="cmd" forMode="screen" />
+	<StatusLine />
 </main>

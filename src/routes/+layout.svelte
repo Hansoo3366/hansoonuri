@@ -9,6 +9,7 @@
 		boot,
 		connect,
 		focusCmd,
+		installDevConsole,
 		shutdown,
 		skipToBoard,
 		skipTransition,
@@ -18,6 +19,7 @@
 		textMode
 	} from '#lib/director.svelte.ts';
 	import { synth } from '#lib/audio/synth.ts';
+	import { startTelemetry } from '#lib/telemetry.svelte.ts';
 	import { site } from '#lib/content.ts';
 	import { bbsHref } from '#lib/paths.ts';
 	import Board from '#lib/components/Board.svelte';
@@ -37,7 +39,12 @@
 
 	onMount(() => {
 		void boot(canvas, page.url.pathname);
-		return shutdown;
+		const stopTele = startTelemetry();
+		installDevConsole();
+		return () => {
+			stopTele();
+			shutdown();
+		};
 	});
 
 	$effect(() => {
@@ -93,6 +100,7 @@
 	class:loading={app.loading}
 	class:busy={app.busy}
 	class:zooming={app.zoomT !== null}
+	class:scan={app.scan}
 	data-s={app.mode}
 	style:--zx="{app.zoomT?.x ?? 0}px"
 	style:--zy="{app.zoomT?.y ?? 0}px"

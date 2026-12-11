@@ -14,6 +14,8 @@ import { synth } from './audio/synth';
 import type { Engine } from './three/engine';
 import type { PropKey } from './three/roomEggs';
 import { egg, eggInput, endEgg, SECRET_KEY, secretCommand } from './eggs.svelte';
+import { neofetchLines, termCommand } from './term.svelte';
+import { gpuName, phoneBill, tele, uptime } from './telemetry.svelte';
 import { aboutHref, bbsHref, boardHref, boardPostHref, docHref, homeHref } from './paths';
 import type { BbsPost, BbsRow, BoardKey } from './boards';
 import {
@@ -112,7 +114,8 @@ async function getEngine(): Promise<Engine> {
 				},
 				onBytes: (loaded, total, label) => {
 					app.progress = Math.max(app.progress, (loaded / total) * 0.85);
-					if (!app.loading) return;
+					// 전화를 건(ATDT) 다음부터 수신 카운터를 보여 준다
+					if (!app.loading || !app.log.some((l) => l.startsWith('ATDT'))) return;
 					const kb = (n: number) => String(Math.round(n / 1024)).padStart(5, ' ');
 					const line = `RX ${label.padEnd(10, ' ')} ${kb(loaded)}/${kb(total)} KB`;
 					// 같은 줄을 고쳐 쓴다(모뎀 수신 카운터처럼)
@@ -174,6 +177,13 @@ function pokeProp(key: PropKey) {
 	else if (key === 'modem') synth.modem(site.dial);
 	else if (key === 'mug') synth.slurp();
 	else if (key === 'floppy') synth.disk();
+	else if (key === 'cassette') {
+		synth.tape();
+		// 철컥 → 음악감상실로
+		setTimeout(() => {
+			if (app.mode === 'room' && !app.busy) goBoard('music');
+		}, 550);
+	}
 	else if (key === 'keyboard') {
 		stopParty?.();
 		stopParty = wasPartying ? null : synth.party();
@@ -263,6 +273,41 @@ export function textMode(persist = true): void {
 }
 
 // ------------------------------------------------------------ 부팅
+let postSkip = false;
+let scanTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 줌이 끝난 직후 14.4k 단말처럼 게시판이 위에서 아래로 그려진다(움직임 줄이기면 생략) */
+function scanDraw(): void {
+	if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	app.scan = true;
+	if (scanTimer) clearTimeout(scanTimer);
+	scanTimer = setTimeout(() => (app.scan = false), 320);
+}
+
+/** Award BIOS 풍 POST: 메모리를 세다가 책상이 다 오거나 키를 누르면 바로 끝낸다 */
+async function biosPost(done: Promise<unknown>): Promise<void> {
+	let fin = false;
+	done.then(
+		() => (fin = true),
+		() => (fin = true)
+	);
+	log('Award Modular BIOS v4.51PG, An Energy Star Ally');
+	log('Main Processor : 486DX2-66MHz');
+	const MEM = 16384;
+	const set = (k: number) => {
+		const line = `Memory Testing : ${String(k).padStart(5, ' ')}K${k >= MEM ? ' OK' : ''}`;
+		const i = app.log.findIndex((l) => l.startsWith('Memory Testing'));
+		if (i < 0) log(line);
+		else app.log = app.log.map((l, j) => (j === i ? line : l));
+	};
+	for (let k = 0; k < MEM && !fin && !postSkip; k += 1024) {
+		set(k);
+		await wait(30);
+	}
+	set(MEM);
+	postSkip = false;
+}
+
 export async function boot(canvas: HTMLCanvasElement, path: string): Promise<void> {
 	canvasEl = canvas;
 	fine = matchMedia('(pointer: fine)').matches;
@@ -297,12 +342,15 @@ export async function boot(canvas: HTMLCanvasElement, path: string): Promise<voi
 			app.mode = 'room';
 			app.loading = true;
 			app.log = [];
+			// 받기를 먼저 시작하고, 그동안 BIOS 메모리 검사를 보여 준다(기다리게 하려고 늦추지 않는다)
+			const roomP = ensureRoom();
+			await biosPost(roomP);
 			log('MODEM INIT... OK');
 			log('ATZ');
 			log('OK');
 			log(`ATDT ${site.dial}...`);
 			const e = await getEngine();
-			await ensureRoom();
+			await roomP;
 			log('CARRIER DETECT...');
 			e.setActive('room');
 			e.snapRoom();
@@ -463,6 +511,7 @@ async function roomToScreen(e: Engine) {
 		0.6
 	);
 	app.zoomT = null;
+	scanDraw();
 	synth.crtOn();
 	e.room.ledMode = 'online';
 	e.renderOnce();
@@ -583,6 +632,11 @@ export function setReader(on: boolean): void {
 
 /** 전환 중 아무 키나 누르면 건너뛴다 */
 export function skipTransition(): boolean {
+	if (app.loading) postSkip = true;
+	if (app.scan) {
+		app.scan = false;
+		return true;
+	}
 	if (!app.busy || !engine?.tweening) return false;
 	engine.skip();
 	return true;
@@ -859,10 +913,22 @@ export function run(input: string): void {
 			return;
 		}
 		if (writerInput(input)) return;
+		// grep 결과에서 번호를 치면 터미널을 닫고 그 글로
+		if (egg.kind === 'term' && /^\d+$/.test(input.trim()) && docByKey(input.trim())) {
+			endEgg();
+			openKey(input.trim());
+			return;
+		}
 		if (eggInput(input)) return;
 	}
 	const v = input.trim().toLowerCase();
 	if (!v) return;
+	const term = termCommand(input, app.mode === 'screen');
+	if (term !== false) {
+		if (typeof term === 'string') say(term);
+		else say('');
+		return;
+	}
 	const secret = secretCommand(v, app.mode === 'screen');
 	if (secret !== null) {
 		say(secret);
@@ -874,4 +940,67 @@ export function run(input: string): void {
 	else if (v === 'f' && pageCount > 1) pageMove(1);
 	else if (v === 'b' && pageCount > 1) pageMove(-1);
 	else openKey(v);
+}
+
+// ------------------------------------------------------------ F12 콘솔
+/** 개발자 도구를 연 사람에게: ASCII 배너 + 안전한 디버그 API(window.hansoonuri) */
+export function installDevConsole(): void {
+	const w = window as unknown as { hansoonuri?: unknown };
+	if (w.hansoonuri) return;
+	const banner = [
+		' _   _    _    _   _ ____   ___   ___  _   _ _   _ ____  ___ ',
+		'| | | |  / \\  | \\ | / ___| / _ \\ / _ \\| \\ | | | | |  _ \\|_ _|',
+		'| |_| | / _ \\ |  \\| \\___ \\| | | | | | |  \\| | | | | |_) || | ',
+		'|  _  |/ ___ \\| |\\  |___) | |_| | |_| | |\\  | |_| |  _ < | | ',
+		'|_| |_/_/   \\_\\_| \\_|____/ \\___/ \\___/|_| \\_|\\___/|_| \\_\\___|'
+	].join('\n');
+	console.log(
+		`%c${banner}\n%c ATDT ${site.dial} · CONNECT 14400/ARQ/V32bis %c\n\nSvelteKit 2 · Svelte 5 runes · three.js · Draco · Web Audio · Neon Postgres · Vercel\n외부 CDN 0개 · 3D 모델은 Blender 스크립트로 조립(scripts/build_scene.py)\n\n%c숨은 명령어가 몇 개 있습니다. 게시판에서 neofetch 를 쳐 보세요. 콘솔에서는 hansoonuri.help()`,
+		'color:#55ffff;font-family:monospace;font-weight:bold',
+		'background:#0000a8;color:#ffff55;font-family:monospace;padding:2px 4px',
+		'color:#8a8cc0;font-family:monospace',
+		'color:#55ff55;font-family:monospace'
+	);
+	const keys = ['work', 'article', 'music', 'about'] as const;
+	w.hansoonuri = Object.freeze({
+		help() {
+			console.table({
+				'help()': '이 표',
+				'stats()': 'FPS · 접속 시간 · 전화 요금 · GPU · 렌더 정보',
+				"goto('15')": "글 번호나 'work' · 'article' · 'music' · 'about' 으로 이동",
+				'turbo()': '책상 본체 TURBO 66 ↔ 33',
+				'neofetch()': '시스템 정보'
+			});
+		},
+		stats() {
+			const info = engine?.renderer.info;
+			return {
+				fps: tele.fps,
+				online: uptime(),
+				bill: `₩${phoneBill()}`,
+				gpu: gpuName(),
+				mode: app.mode,
+				drawCalls: info?.render.calls ?? 0,
+				triangles: info?.render.triangles ?? 0,
+				textures: info?.memory.textures ?? 0
+			};
+		},
+		goto(key: string) {
+			const k = String(key).toLowerCase();
+			if ((keys as readonly string[]).includes(k)) goBoard(k as (typeof keys)[number]);
+			else if (app.mode === 'room') connect();
+			else openKey(k);
+			return `→ ${k}`;
+		},
+		turbo() {
+			const eggs = engine?.room.eggs;
+			if (!eggs) return 'TURBO 는 책상 장면에서만';
+			eggs.poke('turbo');
+			synth.fan(eggs.turboOn);
+			return `TURBO ${eggs.turboOn ? 66 : 33}MHz`;
+		},
+		neofetch() {
+			console.log(`%c${neofetchLines().join('\n')}`, 'color:#55ffff;font-family:monospace');
+		}
+	});
 }
