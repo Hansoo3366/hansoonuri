@@ -698,11 +698,22 @@ def build_season() -> None:
 	sk = V / 'sketchfab'
 	# 산타 모자 — 'Santa Hat' (3d-Pauer, CC-BY): 모니터 왼쪽 위 모서리에 비스듬히
 	hat = imp(sk / 'santa_hat' / 'santa_hat.glb')
-	mn, mx = bbox(hat)
-	xform(hat, scale=0.15 / (mx.x - mn.x), rot_z=math.radians(-20))
-	hat_tilt = Matrix.Rotation(math.radians(14), 4, 'Y')
+	# 털 테두리(입구 고리)의 가장 얇은 축(PCA)을 위(+Z)로 → 테두리가 모니터 윗면에 수평으로 앉는다
+	import numpy as np
+
+	ring = by_mat(hat, 'Fell')
+	X = np.array([v.co[:] for v in ring.data.vertices])
+	ctr = X.mean(0)
+	_, vec = np.linalg.eigh((X - ctr).T @ (X - ctr))
+	n = Vector(vec[:, 0]).normalized()
+	body = np.array([v.co[:] for v in by_mat(hat, 'material').data.vertices]).mean(0)
+	if n.dot(Vector(body - ctr)) < 0:  # 모자 몸통이 위로
+		n = -n
+	q = n.rotation_difference(Vector((0, 0, 1))).to_matrix().to_4x4()
 	for o in hat:
-		o.data.transform(hat_tilt)
+		o.data.transform(q)
+	mn, mx = bbox(hat)
+	xform(hat, scale=0.15 / max(mx.x - mn.x, mx.y - mn.y), rot_z=math.radians(-20))
 	mmn, mmx = bbox([o for o in bpy.data.objects if o.parent and o.parent.name == 'Monitor_Root' and o.type == 'MESH' and o.name != 'Screen'])
 	# 늘어진 방울이 아니라 털 테두리(입구)를 모니터 윗면 가운데에 걸친다
 	fur = by_mat(hat, 'Fell')
