@@ -510,7 +510,7 @@ def build_mug() -> None:
 	"""Sketchfab 'Coffee Mug (School Project)' (CC-BY)."""
 	o = imp(V / 'sketchfab' / 'coffee_mug' / 'coffee_mug_school_project.glb')
 	mn, mx = bbox(o)
-	xform(o, scale=0.095 / (mx.z - mn.z), rot_z=math.radians(-130))
+	xform(o, scale=0.095 / (mx.z - mn.z), rot_z=math.radians(83))  # 손잡이가 왼쪽(스탠드 쪽), 살짝 앞으로
 	place(o, -0.36, -0.2, DESK_Z)
 	group('Mug_Root', o)
 
@@ -704,10 +704,11 @@ def build_season() -> None:
 	for o in hat:
 		o.data.transform(hat_tilt)
 	mmn, mmx = bbox([o for o in bpy.data.objects if o.parent and o.parent.name == 'Monitor_Root' and o.type == 'MESH' and o.name != 'Screen'])
-	# 늘어진 방울이 아니라 털 테두리(입구)를 모니터 윗면에 걸친다
+	# 늘어진 방울이 아니라 털 테두리(입구)를 모니터 윗면 가운데에 걸친다
 	fur = by_mat(hat, 'Fell')
 	fmn, fmx = bbox([fur])
-	d = Vector((mmn.x + 0.07 - (fmn.x + fmx.x) / 2, (mmn.y + mmx.y) / 2 + 0.03 - (fmn.y + fmx.y) / 2, mmx.z - 0.012 - fmn.z))
+	amn, amx = bbox(hat)  # 가로는 모자 전체(늘어진 끝 포함) 가운데를 모니터 가운데에
+	d = Vector(((mmn.x + mmx.x) / 2 - (amn.x + amx.x) / 2, (mmn.y + mmx.y) / 2 + 0.03 - (fmn.y + fmx.y) / 2, mmx.z - 0.012 - fmn.z))
 	for o in hat:
 		o.data.transform(Matrix.Translation(d))
 
