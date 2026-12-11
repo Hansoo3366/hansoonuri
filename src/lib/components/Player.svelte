@@ -14,8 +14,11 @@
 	const VH = 180;
 	/** 가장자리(유튜브 로고 · 제목 줄 끝)를 조금 잘라 내는 확대 비율 */
 	const ZOOM = 1.08;
-	/** 재생이 시작된 뒤 유튜브 제목 줄이 사라질 때까지 가려 두는 시간 */
-	const HIDE_MS = 5000;
+	/** 재생이 시작된 뒤 유튜브 제목 줄이 사라질 때까지 가려 두는 시간(영상은 버퍼링 화면 뒤에서 이미 돌고 있다) */
+	const HIDE_MS = 2200;
+	/** '연결 중' · '버퍼링' 연출 길이: 누르고 약 3초 안에 열리게 짧게 */
+	const CONNECT_MS = 300;
+	const BUFFER_MS = 1400;
 
 	interface YtMessage {
 		event?: string;
@@ -140,8 +143,8 @@
 		voiced = false;
 		needTap = false;
 		phase = 'connecting';
-		later(900, () =>
-			buffer(2600, () => {
+		later(CONNECT_MS, () =>
+			buffer(BUFFER_MS, () => {
 				// 되감기(seekTo)는 유튜브 제목 · 버튼을 다시 띄우므로 하지 않는다.
 				// 영상은 iframe 이 뜨자마자 처음부터 돌고 있고(소리는 onState 에서 켬), 유튜브 UI 가 사라질 때까지 가려 둔다
 				if (ytState !== 1) cmd('playVideo');
