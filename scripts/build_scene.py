@@ -9,6 +9,8 @@ static/models/desk.glb 를 만든다. 원본은 assets/vendor/ (출처는 docs/a
 코드(src/lib/three/room.ts · roomEggs.ts)가 찾는 이름:
   Screen · Monitor_Root · DesktopCase_Root · Case_TurboDisplay · Keyboard_Root
   DeskLamp_Root · DeskLamp_Bulb · Mug_Root · FloppyBox_Root · FloppyInBox_2 · Notebook_Root
+  Modem_Root(전화기 — 누르면 다이얼업) · ModemLED_0(전원) · ModemLED_2(HDD/데이터)
+  Clock_Root 아래 houd_hand · minute_hand · second_hand(바늘)
 """
 
 import math
@@ -298,8 +300,11 @@ def build_computer() -> None:
 	screen = make_screen(glass)
 	sticky = make_monitor_sticky(monitor, screen)
 	group('Monitor_Root', [monitor, glass, screen, sticky])
-	turbo = make_turbo_display(by_name(objs, 'PC_004.005'))
-	group('DesktopCase_Root', case + [turbo])
+	front = by_name(objs, 'PC_004.005')
+	turbo = make_turbo_display(front)
+	leds = make_case_leds(front)
+	remove_logos()
+	group('DesktopCase_Root', case + [turbo, *leds])
 	group('Keyboard_Root', [keyboard])
 	group('Mouse_Root', [mouse])
 	# 원래 화면 그림(스톡 사진)은 쓰지 않는다
@@ -382,15 +387,13 @@ def make_monitor_sticky(monitor, screen) -> bpy.types.Object:
 	return o
 
 
-def make_turbo_display(front) -> bpy.types.Object:
-	"""본체 앞면 TURBO 버튼 옆에 7세그먼트 표시창(코드가 66/33 텍스처를 입힌다)."""
-	target = Vector((0.395, 1 - 0.715))  # 앞면 텍스처의 TURBO 패널 바로 위
-	me = front.data
+def uv_point(obj, target: Vector) -> tuple[Vector, Vector, float]:
+	"""색 텍스처 UV(좌하단 원점)가 target 인 표면 점 · 법선 · UV 1 당 미터."""
+	me = obj.data
+	mat = obj.material_slots[0].material
 	# 색 텍스처가 실제로 쓰는 UV 맵(UV Map 노드)을 따른다
-	mat = front.material_slots[0].material
 	uvname = next((n.uv_map for n in mat.node_tree.nodes if n.type == 'UVMAP' and n.uv_map), me.uv_layers.active.name)
 	uv = me.uv_layers[uvname].data
-	pos = nrm = None
 	for p in me.polygons:
 		lo = list(p.loop_indices)
 		for i in range(1, len(lo) - 1):
@@ -404,19 +407,78 @@ def make_turbo_display(front) -> bpy.types.Object:
 			w3 = 1 - w1 - w2
 			if min(w1, w2, w3) >= -1e-4:
 				va, vb, vc = (me.vertices[me.loops[k].vertex_index].co for k in tri)
-				pos = va * w1 + vb * w2 + vc * w3
-				nrm = p.normal.copy()
-				break
-		if pos:
-			break
-	if pos is None:
-		mn, mx = bbox([front])
-		pos, nrm = Vector(((mn.x + mx.x) / 2 + 0.1, mn.y, (mn.z + mx.z) / 2)), Vector((0, -1, 0))
-		print('[scene] TURBO uv not found, fallback')
+				k = math.sqrt(((vb - va).cross(vc - va)).length / max(1e-12, abs((b - a).x * (c - a).y - (b - a).y * (c - a).x)))
+				return va * w1 + vb * w2 + vc * w3, p.normal.copy(), k
+	raise LookupError(f'uv {tuple(target)} not on {obj.name}')
+
+
+def make_turbo_display(front) -> bpy.types.Object:
+	"""본체 앞면 TURBO 버튼 옆에 7세그먼트 표시창(코드가 66/33 텍스처를 입힌다)."""
+	pos, nrm, _ = uv_point(front, Vector((0.395, 1 - 0.715)))  # 앞면 텍스처의 TURBO 패널 바로 위
 	mat = flat_mat('Turbo_Display', (0.02, 0.0, 0.0), rough=0.3, emit=(1.0, 0.23, 0.12), strength=2.0)
 	o = plane('Case_TurboDisplay', 0.026, 0.013, mat, (0, 0, 0), rot=(math.pi / 2, 0, 0))
 	o.data.transform(Matrix.Translation(pos + nrm * 0.0008))
 	return o
+
+
+def make_case_leds(front) -> list[bpy.types.Object]:
+	"""앞면 패널의 그려진 LED 두 칸(HDD · 전원)에 실제로 빛나는 LED 를 얹는다.
+	코드(room.ts)는 ModemLED_i 의 i 로 역할을 정한다: 0 전원 상시, 2 데이터 깜빡임."""
+	out = []
+	for idx, (px, py) in ((2, (416.5, 863.5)), (0, (416.5, 898.5))):
+		pos, nrm, k = uv_point(front, Vector((px / 1024, 1 - py / 1024)))
+		w, h = 15 / 1024 * k, 7 / 1024 * k  # 텍스처에서 세로로 놓인 칸이 앞면에선 가로가 된다
+		mat = flat_mat(f'LED_{idx}', (0.05, 0.0, 0.0), rough=0.25, emit=(1.0, 0.08 if idx else 0.5, 0.03 if idx else 0.06), strength=3.0)
+		o = plane(f'ModemLED_{idx}', w, h, mat, (0, 0, 0), rot=(math.pi / 2, 0, 0))
+		o.data.transform(Matrix.Translation(pos + nrm * 0.0006))
+		out.append(o)
+	return out
+
+
+def scrub(img, box, mask=None, thresh: float = 0.07):
+	"""텍스처의 box(1024px 기준, 좌상단 원점 x0, y0, x1, y1) 안 글자(어두운 칸)를 주변색으로 메운다.
+	mask 를 주면 그 자리를, 'all' 이면 상자 전체를 메운다(노멀맵용). 쓴 mask 를 돌려준다."""
+	import numpy as np
+
+	W, H = img.size
+	k = W / 1024
+	x0, y0, x1, y1 = (int(round(v * k)) for v in box)
+	a = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
+	r0, r1 = H - y1, H - y0  # Blender 픽셀은 아래부터
+	reg = a[r0:r1, x0:x1, :3].copy()
+	if isinstance(mask, str):  # 'all': 테두리만 남기고 상자 전체를 메운다
+		mask = np.zeros(reg.shape[:2], dtype=bool)
+		mask[2:-2, 2:-2] = True
+	elif mask is None:
+		lum = reg @ np.array([0.3, 0.59, 0.11], dtype=np.float32)
+		mask = lum < np.median(lum) - thresh
+		for _ in range(2):  # 글자 가장자리 번짐까지
+			m = mask.copy()
+			m[1:] |= mask[:-1]
+			m[:-1] |= mask[1:]
+			m[:, 1:] |= mask[:, :-1]
+			m[:, :-1] |= mask[:, 1:]
+			mask = m
+	reg[mask] = reg[~mask].mean(0)
+	for _ in range(400):  # 이웃 평균을 퍼뜨려 매끈하게 잇는다
+		p = np.pad(reg, ((1, 1), (1, 1), (0, 0)), mode='edge')
+		avg = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 4
+		reg[mask] = avg[mask]
+	a[r0:r1, x0:x1, :3] = reg
+	img.pixels = a.ravel()
+	return mask
+
+
+def remove_logos() -> None:
+	"""모델에 그려진 가상 상표(ELECTRO .CO)를 색 · 노멀 텍스처에서 지운다."""
+	imgs = bpy.data.images
+	for color, normal, box in (
+		('Ucupaint PC Creme Front Color', 'Ucupaint PC Creme Front Normal', (552, 64, 628, 348)),
+		('Ucupaint Monitor Cream Color', 'Ucupaint Monitor White Normal', (243, 638, 274, 736)),
+	):
+		m = scrub(imgs[color], box)
+		scrub(imgs[normal], box, mask='all')  # 양각 글자 자국까지
+		print(f'[scene] logo scrubbed: {color} ({int(m.sum())} px)')
 
 
 def build_lamp() -> None:
@@ -493,6 +555,16 @@ def build_floppies() -> None:
 	group('FloppyBox_Root', allo)
 
 
+def build_phone() -> None:
+	"""Sketchfab 'Office Phone' (maxdragonn, CC-BY). 누르면 PC 통신 다이얼업(코드의 Modem_Root).
+	원본 앞(번호판)이 +Y → 뒤집고, 카메라 쪽으로 조금 돌린다."""
+	o = imp(V / 'sketchfab' / 'office_phone' / 'office_phone.glb')
+	mn, mx = bbox(o)
+	xform(o, scale=0.165 / (mx.x - mn.x), rot_z=math.pi + math.radians(22))
+	place(o, -0.47, 0.215, DESK_Z)
+	group('Modem_Root', o)
+
+
 def build_desk_props() -> None:
 	ph = V / 'polyhaven'
 	# 노란 리갈패드(춤판) — Poly Haven 'Office Notepads' (CC0)
@@ -547,7 +619,14 @@ def build_desk_props() -> None:
 	clock = imp(ph / 'alarm_clock_01' / 'alarm_clock_01_2k.gltf')
 	xform(clock, scale=0.8, rot_z=math.radians(18))
 	place(clock, 0.33, 0.25, DESK_Z)
-	shrink_textures(clock, 1024)
+	# 유리: 원본은 알파를 따로 쓰는데 glTF 로 오면 불투명한 검은 판이 된다 → 맑은 유리로
+	glass = flat_mat('Clock_Glass', (0.9, 0.93, 0.95), rough=0.04)
+	glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.12
+	glass.blend_method = 'BLEND'
+	for o in clock:
+		for sl in o.material_slots:
+			if sl.material and 'Glass' in sl.material.name:
+				sl.material = glass
 	group('Clock_Root', clock)
 
 	# 카세트 플레이어 — Poly Haven 'Portable Cassette Player' (CC0)
@@ -593,7 +672,23 @@ def build_wall_props() -> None:
 	group('Calendar_Root', [cal])
 
 
+# 텍스처 예산: 대부분 512, 화면에서 크게 보이는 것만 1024
+BIG_TEX = ('wooden_table_02_diff', 'Ucupaint PC Creme Front Color', 'Ucupaint Monitor Cream Color',
+		   'Ucupaint Keyboard Creme.001 Color', 'beige_wall_001_diff', 'calendar')
+
+
+def budget_textures() -> None:
+	for img in bpy.data.images:
+		if img.size[0] == 0:
+			continue
+		cap = 1024 if any(k in img.name for k in BIG_TEX) else 512
+		if max(img.size) > cap:
+			k = cap / max(img.size)
+			img.scale(max(1, int(img.size[0] * k)), max(1, int(img.size[1] * k)))
+
+
 def export() -> None:
+	budget_textures()
 	for o in bpy.data.objects:
 		if o.type == 'MESH':
 			for p in o.data.polygons:
@@ -608,7 +703,7 @@ def export() -> None:
 		export_normals=True,
 		export_materials='EXPORT',
 		export_image_format='WEBP',
-		export_image_quality=85,
+		export_image_quality=80,
 		export_draco_mesh_compression_enable=True,
 		export_draco_mesh_compression_level=6,
 		export_draco_position_quantization=14,
@@ -660,6 +755,7 @@ def main() -> None:
 	build_lamp()
 	build_mug()
 	build_floppies()
+	build_phone()
 	build_desk_props()
 	build_wall_props()
 	n = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')

@@ -102,8 +102,22 @@ async function getEngine(): Promise<Engine> {
 				},
 				onSlow: handleSlow,
 				onProgress: (ratio, label) => {
-					app.progress = ratio;
-					if (app.loading) log(`RECV ${label.padEnd(22, ' ').slice(0, 22)} ${Math.round(ratio * 100)}%`);
+					// 바이트 진행(최대 85%)을 되돌리지 않고, 다 받으면 100%
+					app.progress = Math.max(app.progress, ratio < 1 ? ratio * 0.85 : 1);
+					if (!app.loading) return;
+					const line = `RECV ${label.padEnd(22, ' ').slice(0, 22)} ${Math.round(ratio * 100)}%`;
+					// 같은 이름이 이어지면(텍스처 여러 장) 한 줄을 고쳐 쓴다
+					if (app.log.at(-1)?.startsWith(line.slice(0, 27))) app.log = [...app.log.slice(0, -1), line];
+					else log(line);
+				},
+				onBytes: (loaded, total, label) => {
+					app.progress = Math.max(app.progress, (loaded / total) * 0.85);
+					if (!app.loading) return;
+					const kb = (n: number) => String(Math.round(n / 1024)).padStart(5, ' ');
+					const line = `RX ${label.padEnd(10, ' ')} ${kb(loaded)}/${kb(total)} KB`;
+					// 같은 줄을 고쳐 쓴다(모뎀 수신 카운터처럼)
+					if (app.log.at(-1)?.startsWith('RX ')) app.log = [...app.log.slice(0, -1), line];
+					else log(line);
 				}
 			}
 		});

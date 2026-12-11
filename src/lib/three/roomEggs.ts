@@ -1,7 +1,8 @@
 /**
  * 책상 이스터에그: 소품을 누르면 반응한다(책상 전경에서만).
  * - 스탠드: 불 끄기/켜기 · 본체: TURBO 66 ↔ 33(꺼지면 LED · 커서가 느려진다)
- * - 모뎀: 다이얼업 · 머그컵: 들어 올려 홀짝 + 김 · 플로피 박스: 뚜껑이 열리고 디스크가 튀어나온다
+ * - 전화기(Modem_Root): 다이얼업(본체 데이터 LED 가 빠르게 깜빡인다) · 머그컵: 들어 올려 홀짝 + 김
+ * - 디스켓 더미: 맨 위 디스크가 튀어 올라 빙그르 돈다(FloppyBox_LidPivot 이 있으면 뚜껑도 연다)
  * - 키보드: 공책 위에서 사이버 공간 캐릭터 셋(받은 3D 모델)이 칩튠에 맞춰 춤춘다
  */
 import * as THREE from 'three';
@@ -173,7 +174,7 @@ export class RoomEggs {
 			this.steam.push({ s, t: i / 7 });
 		}
 
-		// 플로피 박스: 뚜껑 경첩 · 가운데 디스크
+		// 디스켓 더미: (있으면) 뚜껑 경첩 · 맨 위 디스크
 		this.lid = root.getObjectByName('FloppyBox_LidPivot') ?? null;
 		if (this.lid) this.lidRot = this.lid.rotation.x;
 		const d = root.getObjectByName('FloppyInBox_2');

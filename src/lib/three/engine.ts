@@ -18,6 +18,8 @@ export interface EngineHooks {
 	/** 지속 저프레임 감지 */
 	onSlow(): void;
 	onProgress(ratio: number, label: string): void;
+	/** 큰 파일(desk.glb)을 받는 중: 받은 바이트 / 전체 바이트 */
+	onBytes(loaded: number, total: number, label: string): void;
 }
 
 export interface EngineOptions {
@@ -116,9 +118,11 @@ export class Engine {
 	async loadRoom(): Promise<void> {
 		const manager = new THREE.LoadingManager();
 		manager.onProgress = (url, loaded, total) => {
-			this.hooks.onProgress(total ? loaded / total : 0, url.split('/').pop() ?? url);
+			// GLB 안에 든 텍스처는 blob: 주소(이름이 UUID)로 온다 → 한 줄로 묶는다
+			const label = url.startsWith('blob:') ? 'textures' : (url.split('/').pop() ?? url);
+			this.hooks.onProgress(total ? loaded / total : 0, label);
 		};
-		await this.room.load(manager, this.lite);
+		await this.room.load(manager, this.lite, (l, t) => this.hooks.onBytes(l, t, 'desk.glb'));
 		this.renderer.compile(this.room.scene, this.camera);
 	}
 

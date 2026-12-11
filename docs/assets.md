@@ -8,7 +8,8 @@
 
 | 장면 속 이름 | 에셋 | 저작자 | 라이선스 | 출처 | 수정 |
 | --- | --- | --- | --- | --- | --- |
-| `Monitor_Root` · `DesktopCase_Root` · `Keyboard_Root` · `Mouse_Root` | Retro CRT Computer (1990s Desktop PC) | MadeByYeshe | CC BY 4.0 | https://sketchfab.com/3d-models/retro-crt-computer-1990s-desktop-pc-ea9faf1298d24497b916c27a4ea38636 | 화면 유리를 어두운 유리로 바꾸고, 그 곡면을 따라 `Screen` 격자(4:3)를 새로 만듦. 원래 화면 그림(스톡 사진)은 제외. 앞면에 7세그먼트 표시창 추가 |
+| `Monitor_Root` · `DesktopCase_Root` · `Keyboard_Root` · `Mouse_Root` | Retro CRT Computer (1990s Desktop PC) | MadeByYeshe | CC BY 4.0 | https://sketchfab.com/3d-models/retro-crt-computer-1990s-desktop-pc-ea9faf1298d24497b916c27a4ea38636 | 화면 유리를 어두운 유리로 바꾸고, 그 곡면을 따라 `Screen` 격자(4:3)를 새로 만듦. 원래 화면 그림(스톡 사진)은 제외. 앞면에 7세그먼트 표시창 · 빛나는 LED 2개 추가, 가상 상표 글씨(ELECTRO .CO)를 텍스처에서 지움 |
+| `Modem_Root`(전화기) | Office Phone | maxdragonn | CC BY 4.0 | https://sketchfab.com/3d-models/office-phone-4176a01b6d0b4d13ad165c0df278a6b5 | 크기 조정 · 배치만 |
 | `Mug_Root` | Coffee Mug (School Project) | Ole Gunnar Isager (FrenchBaguette) | CC BY 4.0 | https://sketchfab.com/3d-models/coffee-mug-school-project-5f5ccee1514c440887c072fae8e0d699 | 크기 조정 |
 | `Corkboard_Root` | Corkboard | Sousinho | CC BY 4.0 | https://sketchfab.com/3d-models/corkboard-1e5469eaf8b54337aacfc42a713b3a98 | 압정 3개만 남겨 메모 위로 옮김 |
 | `FloppyBox_Root` · 사이버 `Floppy_Root` | Floppy Disk 3.5" | Kyan0s | CC BY 4.0 | https://sketchfab.com/3d-models/floppy-disk-35-4a7138b7a3054d83ab47eedd89d9952e | 라벨을 손글씨 라벨(사이버 공간은 얼굴 라벨)로 교체 |
@@ -52,7 +53,9 @@ Poly Haven 은 2K glTF 를 `assets/vendor/polyhaven/<id>/` 에 받는다(각 폴
 - `Monitor_Root` 아래 재질 이름에 `Cream` 이 들어가면 호버 강조 대상.
 - `Case_TurboDisplay`: 코드가 66/33 텍스처를 `map` · `emissiveMap` 으로 입힌다.
 - `DeskLamp_Bulb`: 스포트라이트 위치. 스탠드의 발광 재질은 켜기/끄기에 따라 밝기가 바뀐다.
-- `Mug_Root` · `FloppyBox_Root`/`FloppyInBox_2` · `Keyboard_Root` · `Notebook_Root`(춤판): 이스터에그.
+- `ModemLED_0`(전원, 늘 켜짐) · `ModemLED_2`(데이터, 다이얼업 중 빠르게 깜빡임): 본체 앞 패널. 번호가 역할이라 없는 번호는 건너뛴다.
+- `Modem_Root`(전화기 → 다이얼업) · `Mug_Root` · `FloppyBox_Root`/`FloppyInBox_2` · `Keyboard_Root` · `Notebook_Root`(춤판): 이스터에그.
+- 텍스처 예산: 대부분 512px, 크게 보이는 것(책상 · 본체 · 모니터 · 키보드 · 벽 · 달력)만 1024px(`budget_textures`). `desk.glb` 약 1.65 MB.
 - `cyber.glb`: `Guide_Root`(애니메이션 `Guide_Walk`, 재질 `Guide_Screen`) · `Cat_Root`(`Cat_Walk`) · `Floppy_Root` · `Disc_Root` · `Bldg_NN`(키 1, 바닥 가운데 원점). 읽는 곳은 `src/lib/three/cyberModels.ts`.
 
 ## 5. 사이트 크레딧

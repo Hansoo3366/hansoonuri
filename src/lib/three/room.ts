@@ -1,7 +1,7 @@
 /**
  * 장면 1: 밤의 책상(room).
  * desk.glb(Draco + WebP)를 로컬 디코더로 불러오고, 스탠드의 따뜻한 빛 + CRT 의 파란 인광빛
- * 2점 보색 야간 조명, Screen 메시의 CRT 셰이더, 모뎀 LED 점멸, 모니터 호버 강조를 담당한다.
+ * 2점 보색 야간 조명, Screen 메시의 CRT 셰이더, 본체 LED(전원 · 데이터) 점멸, 모니터 호버 강조를 담당한다.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -26,8 +26,13 @@ export class RoomScene {
 	private screenMesh: THREE.Mesh | null = null;
 	private monitorMeshes: THREE.Object3D[] = [];
 	private monitorMats: THREE.MeshStandardMaterial[] = [];
-	private leds: { mat: THREE.MeshStandardMaterial; base: number; next: number; on: boolean }[] =
-		[];
+	private leds: {
+		i: number;
+		mat: THREE.MeshStandardMaterial;
+		base: number;
+		next: number;
+		on: boolean;
+	}[] = [];
 	private screenLight: THREE.PointLight | null = null;
 	private bulbGlow: THREE.Sprite | null = null;
 	readonly screenCenter = new THREE.Vector3(0, 1.12, 0.09);
@@ -45,12 +50,19 @@ export class RoomScene {
 
 	constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
-	async load(manager: THREE.LoadingManager, lite: boolean): Promise<void> {
+	async load(
+		manager: THREE.LoadingManager,
+		lite: boolean,
+		onBytes?: (loaded: number, total: number) => void
+	): Promise<void> {
 		const draco = new DRACOLoader(manager);
 		draco.setDecoderPath('/draco/');
 		const loader = new GLTFLoader(manager);
 		loader.setDRACOLoader(draco);
-		const gltf = await loader.loadAsync('/models/desk.glb');
+		// 한 파일이 대부분이라 바이트 단위로 알려 준다(파일 수 기준이면 0 → 100% 로 튄다)
+		const gltf = await loader.loadAsync('/models/desk.glb', (e) => {
+			if (e.lengthComputable) onBytes?.(e.loaded, e.total);
+		});
 		draco.dispose();
 		this.build(gltf.scene, lite);
 		this.ready = true;
@@ -118,13 +130,13 @@ export class RoomScene {
 			});
 		}
 
-		// --- 모뎀 LED 7개: 개별 점멸 ---
+		// --- 모뎀 LED(있는 것만, 이름의 번호가 역할): 개별 점멸 ---
 		for (let i = 0; i < 7; i++) {
 			const led = root.getObjectByName(`ModemLED_${i}`) as THREE.Mesh | undefined;
 			if (!led) continue;
 			const mat = (led.material as THREE.MeshStandardMaterial).clone();
 			led.material = mat;
-			this.leds.push({ mat, base: mat.emissiveIntensity, next: 0, on: true });
+			this.leds.push({ i, mat, base: mat.emissiveIntensity, next: 0, on: true });
 		}
 
 		// --- 스탠드: 전구 위치 기준 따뜻한 스포트라이트 ---
@@ -270,7 +282,8 @@ export class RoomScene {
 
 		// 모뎀 LED: 0=MR(전원) 상시, 1=TR 상시, 2=SD, 3=RD, 4=OH, 5=CD, 6=AA
 		const busy = this.ledMode !== 'idle';
-		this.leds.forEach((l, i) => {
+		this.leds.forEach((l) => {
+			const i = l.i;
 			let on: boolean;
 			if (i <= 1) on = true;
 			else if (i === 4) on = this.ledMode === 'dialing' || this.ledMode === 'online';
