@@ -2,6 +2,7 @@
  * 장면 3: 사이버 공간(cyber). 게시판에 들어갈 때 동적 import() 로 불러온다.
  * 트론 · 신스웨이브 풍: 보랏빛 지평선 하늘과 별 · 줄무늬 해 · 와이어프레임 산 · 네온 격자 바닥 · 밤의 빌딩 · 글 패널 ·
  * 캐릭터 · 빌딩은 받은 3D 모델(cyber.glb, cyberModels.ts) ·
+ * 복도 바깥 데이터 비(dataRain.ts) · 캐릭터 네온 림(neonRim.ts) · 캡처 없는 글은 지표 카드(postCard.ts) ·
  * pmndrs/postprocessing 블룸(mipmapBlur, luminanceThreshold 1.0 + HDR emissive) · 워프 진입.
  */
 import * as THREE from 'three';
@@ -13,13 +14,16 @@ import {
 	RenderPass,
 	VignetteEffect
 } from 'postprocessing';
-import { allDocs, postDocs, site, type Doc } from '#lib/content.ts';
+import { allDocs, postDocs, posts, site, type Doc } from '#lib/content.ts';
 import { SECRET_KEY } from '#lib/eggs.svelte.ts';
 import { FONT } from './crt';
 import type { Pose } from './room';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { guideFace, loadCyberModels, type GuideModel, type Rigged } from './cyberModels';
 import { makeBubble, makeHeart } from './sprites';
+import { drawRichCard } from './postCard';
+import { DataRain } from './dataRain';
+import { addNeonRim } from './neonRim';
 
 type CritterKind = 'floppy' | 'cat';
 
@@ -250,8 +254,8 @@ function wrap(c: CanvasRenderingContext2D, text: string, maxW: number): string[]
 	return out;
 }
 
-/** 작업실 글 패널: 내용은 읽기 창에 다 있으니 화면 캡처만 꽉 차게. 캡처가 없으면 번호 · 분류만 크게 */
-function drawPostCard(c: CanvasRenderingContext2D, p: Panel, W: number, H: number, hasImg: boolean) {
+/** 작업실 글 패널: 화면 캡처가 있으면 꽉 차게, 없으면 지표 · 도구 흐름 · 결과 로그 카드(postCard.ts) */
+function drawPostCard(c: CanvasRenderingContext2D, p: Panel, W: number, H: number, hasImg: boolean, portrait: boolean) {
 	const d = p.doc;
 	if (hasImg && p.image) {
 		// cover: 패널 전체를 채우고 넘치는 쪽은 잘라낸다(세로로 넘치면 위쪽 기준)
@@ -265,21 +269,8 @@ function drawPostCard(c: CanvasRenderingContext2D, p: Panel, W: number, H: numbe
 		c.strokeRect(3, 3, W - 6, H - 6);
 		return;
 	}
-	c.fillStyle = '#0000a8';
-	c.fillRect(0, 0, W, H);
-	c.strokeStyle = '#d4d6ea';
-	c.lineWidth = 4;
-	c.strokeRect(8, 8, W - 16, H - 16);
-	c.strokeRect(18, 18, W - 36, H - 36);
-	c.textAlign = 'center';
-	c.textBaseline = 'middle';
-	c.fillStyle = '#ffff55';
-	c.font = `${Math.round(H * 0.3)}px ${FONT}`;
-	c.fillText(`#${d.key}`, W / 2, H * 0.44);
-	c.fillStyle = '#55ffff';
-	c.font = `${Math.round(H * 0.08)}px ${FONT}`;
-	c.fillText(d.meta.split(' · ').slice(1).join(' · '), W / 2, H * 0.72);
-	c.textAlign = 'left';
+	const post = posts.find((x) => String(x.no) === d.key);
+	if (post) drawRichCard(c, post, W, H, portrait);
 }
 
 function drawPanel(p: Panel, portrait: boolean): void {
@@ -312,7 +303,7 @@ function drawPanel(p: Panel, portrait: boolean): void {
 	const hasImg = !!(p.image && p.image.complete && p.image.naturalWidth);
 	// 작업실 글: 자세한 내용은 읽기 창에 있으니 패널에는 화면 캡처만
 	if (d.kind === 'post' && d.sections) {
-		drawPostCard(c, p, W, H, hasImg);
+		drawPostCard(c, p, W, H, hasImg, portrait);
 		c.fillStyle = 'rgba(0,0,0,.13)';
 		for (let s = 0; s < H; s += 4) c.fillRect(0, s, W, 1);
 		p.tex.needsUpdate = true;
@@ -455,6 +446,8 @@ export class CyberScene {
 	private hearts: { s: THREE.Sprite; v: THREE.Vector3; t: number }[] = [];
 	/** 비밀 표지: 도움말 패널 옆에서 빙글 도는 CD */
 	private qblock = new THREE.Group();
+	/** 복도 바깥 한글 자모 · 16진수 데이터 비(InstancedMesh 1 드로우콜) */
+	private rain: DataRain;
 
 	constructor(
 		private readonly renderer: THREE.WebGLRenderer,
@@ -510,6 +503,11 @@ export class CyberScene {
 		grid.rotation.x = -Math.PI / 2;
 		grid.position.z = -L / 2;
 		s.add(grid);
+
+		// --- 데이터 비: 복도 바깥에 한글 자모 · 16진수가 흘러내린다(저사양 1/3, 움직임 줄이기면 느리게) ---
+		const slow = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		this.rain = new DataRain(L, 300, lite, slow);
+		s.add(this.rain.mesh);
 
 		// --- 조명: 받은 모델(PBR)용. 보랏빛 하늘 + 해 쪽에서 오는 분홍 역광 + 약한 환경 반사 ---
 		const pmrem = new THREE.PMREMGenerator(renderer);
@@ -589,7 +587,10 @@ export class CyberScene {
 		if (document.fonts?.load) {
 			void document.fonts
 				.load(`32px Galmuri11`, '가1')
-				.then(() => this.redrawPanels())
+				.then(() => {
+					this.redrawPanels();
+					this.rain.redraw();
+				})
 				.catch(() => {});
 		}
 	}
@@ -606,6 +607,8 @@ export class CyberScene {
 		this.guide.group.add(g.root);
 		this.faces = [g.screen?.map as THREE.CanvasTexture, guideFace(false)];
 		if (g.screen) g.screen.emissiveIntensity = 1.5;
+		// 신스웨이브 세계에 맞게 캐릭터마다 시안 · 마젠타 네온 테두리
+		addNeonRim(g.root, 1.4, g.screen ? [g.screen] : []);
 
 		for (const c of this.critters) {
 			if (c.kind === 'cat') {
@@ -614,6 +617,7 @@ export class CyberScene {
 			} else {
 				c.obj.add(m.floppy());
 			}
+			addNeonRim(c.obj, 1.2);
 		}
 		this.qblock.add(m.disc());
 
@@ -815,6 +819,7 @@ export class CyberScene {
 	setLite(on: boolean): void {
 		if (this.lite === on) return;
 		this.lite = on;
+		this.rain.setLite(on);
 		this.setupComposer();
 	}
 
@@ -975,6 +980,7 @@ export class CyberScene {
 		const cam = this.camera.position;
 		this.camPos.copy(cam);
 		this.gridMat.uniforms.uTime.value = t;
+		this.rain.update(t);
 		(this.gridMat.uniforms.uCam.value as THREE.Vector3).copy(cam);
 		this.gridMat.uniforms.uPulseZ.value = 14 - ((t * 3) % (this.length + 40));
 		this.sky.position.copy(cam);
@@ -1144,6 +1150,7 @@ export class CyberScene {
 
 	dispose(): void {
 		this.composer?.dispose();
+		this.rain.dispose();
 		this.scene.traverse((o) => {
 			const m = o as THREE.Mesh;
 			if (m.geometry) m.geometry.dispose();

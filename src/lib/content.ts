@@ -28,6 +28,8 @@ export interface Post {
 	did?: string[];
 	decisions?: string[];
 	results?: string[];
+	/** 사이버 공간 카드의 핵심 지표(결과 문장에 있는 숫자만) */
+	metrics?: { value: string; label: string }[];
 	links: LinkItem[];
 	images: (ImageItem | string)[];
 }
