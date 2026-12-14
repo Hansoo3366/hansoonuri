@@ -580,6 +580,20 @@ html.nogl .loader {
 	/* 작게 받은 영상을 늘려 옛날 화질처럼: 살짝 뭉개고 색을 바랜다 */
 	filter: blur(0.5px) contrast(1.12) saturate(0.8) sepia(0.12);
 }
+.mp-poster {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	visibility: hidden;
+	/* 작은 미리보기를 늘려 옛날 화질처럼: 영상과 같은 색 바램 */
+	image-rendering: pixelated;
+	filter: blur(0.4px) contrast(1.08) saturate(0.75) sepia(0.15);
+}
+.mp-poster.on {
+	visibility: visible;
+}
 .mp-scan {
 	position: absolute;
 	inset: 0;
@@ -599,6 +613,11 @@ html.nogl .loader {
 	color: #b9c6e4;
 	text-align: center;
 	padding: 8px;
+}
+/* 포스터가 있으면 덮개를 반투명하게: 글자는 읽히고 그림은 비친다 */
+.mp-over.poster {
+	background: radial-gradient(ellipse at center, rgba(18, 4, 15, 0.45), rgba(18, 4, 15, 0.78));
+	text-shadow: 0 1px 2px #000;
 }
 .mp-over p {
 	margin: 0;

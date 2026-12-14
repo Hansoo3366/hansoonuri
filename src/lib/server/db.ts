@@ -121,6 +121,17 @@ export async function deletePost(board: BoardKey, id: number): Promise<boolean> 
 	return rows.length > 0;
 }
 
+/** 음악감상실에 이 유튜브 영상을 올린 글이 있는지(포스터 프록시용, 실패하면 false) */
+export async function hasYoutube(id: string): Promise<boolean> {
+	if (!dbConfigured()) return false;
+	try {
+		const s = await q();
+		return ((await s`SELECT 1 FROM bbs_posts WHERE youtube = ${id} LIMIT 1`) as Raw[]).length > 0;
+	} catch {
+		return false;
+	}
+}
+
 /** 사이트맵 · llms.txt 용(실패하면 빈 목록) */
 export async function allRowsSafe(): Promise<BbsRow[]> {
 	if (!dbConfigured()) return [];

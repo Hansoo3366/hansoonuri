@@ -38,6 +38,13 @@
 	/** 이번 재생에서 소리를 켰는지 */
 	let voiced = false;
 	let needTap = $state(false);
+	/** 포스터(유튜브 미리보기 그림, 우리 서버를 거쳐 받음)를 불러왔는지. 못 불러오면 예전처럼 검은 화면 */
+	let posterOk = $state(false);
+	let posterEl: HTMLImageElement | undefined = $state();
+	// 서버에서 그린 img 는 하이드레이션 전에 이미 다 받아 onload 를 놓칠 수 있다
+	$effect(() => {
+		if (posterEl?.complete && posterEl.naturalWidth > 0) posterOk = true;
+	});
 	let vol = $state(80);
 	let muted = $state(false);
 	let boxW = $state(VW);
@@ -309,9 +316,22 @@
 				referrerpolicy="strict-origin-when-cross-origin"
 			></iframe>
 		{/if}
+		<!-- 영상 위를 덮어 가리는 동안(연결 · 버퍼링 · 다시 받는 중)에도 포스터가 보이게 iframe 다음에 둔다 -->
+		<img
+			bind:this={posterEl}
+			class="mp-poster"
+			class:on={posterOk && phase !== 'playing'}
+			src="/api/youtube/{id}/thumb"
+			alt=""
+			width={VW}
+			height={VH}
+			decoding="async"
+			onload={() => (posterOk = true)}
+			onerror={() => (posterOk = false)}
+		/>
 		<div class="mp-scan" aria-hidden="true"></div>
 		{#if phase !== 'playing'}
-			<div class="mp-over" aria-live="polite">
+			<div class="mp-over" class:poster={posterOk} aria-live="polite">
 				{#if phase === 'idle'}
 					<button type="button" class="mp-big" onclick={play} aria-label="재생">{@render icon('play')}</button>
 					<p class="mp-now">{title}</p>
