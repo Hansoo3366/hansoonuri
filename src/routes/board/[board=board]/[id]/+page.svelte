@@ -40,7 +40,7 @@
 						inLanguage: 'ko-KR',
 						url,
 						mainEntityOfPage: { '@type': 'WebPage', '@id': url },
-						image: abs('/og-image.png'),
+						image: abs(`/og/board/${p.board}/${p.id}.png`),
 						wordCount: plainText(p.body).split(' ').filter(Boolean).length
 					}
 		)
@@ -53,4 +53,6 @@
 	type="article"
 	{schema}
 	article={{ published: p.created, author: profile.nick, section: p.board === 'article' ? categoryOf(p) : null }}
+	image="/og/board/{p.board}/{p.id}.png"
+	imageAlt="{p.title}: {p.board === 'music' ? '음악감상실 추천 노래' : '글방 글'} 카드"
 />

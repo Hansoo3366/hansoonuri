@@ -9,5 +9,12 @@
 	const doc = $derived(docByKey(data.key)!);
 </script>
 
-<Seo title={pageTitle(doc)} description={doc.description} type="article" schema={schemaFor(doc)} />
+<Seo
+	title={pageTitle(doc)}
+	description={doc.description}
+	type="article"
+	schema={schemaFor(doc)}
+	image="/og/work/{doc.slug}.png"
+	imageAlt="{doc.title}: 작업실 글 카드"
+/>
 <Reader {doc} />

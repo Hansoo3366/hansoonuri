@@ -8,7 +8,9 @@
 		description,
 		type = 'website',
 		schema,
-		article
+		article,
+		image: imagePath = '/og/site.png',
+		imageAlt
 	}: {
 		title: string;
 		description: string;
@@ -16,9 +18,13 @@
 		schema?: Record<string, unknown>;
 		/** og article:* (글 읽기 화면) */
 		article?: { published: string; author: string; section: string | null };
+		/** 공유 미리보기 그림 경로(글마다 /og/... 에서 만든 1200×630 PNG). 없으면 사이트 공통 그림 */
+		image?: string;
+		imageAlt?: string;
 	} = $props();
 	const canonical = $derived(origin ? abs(page.url.pathname) : '');
-	const image = abs('/og-image.png');
+	const image = $derived(abs(imagePath));
+	const alt = $derived(imageAlt ?? `${site.name}: 밤의 책상 위 CRT 모니터와 사이트 주인 소개`);
 	// JSON-LD 는 <svelte:head> 안에서 {@html} 로만 넣을 수 있다. jsonLd() 가 '<' 를 이스케이프한다.
 	const ld = $derived(schema ? `<script type="application/ld+json">${jsonLd(schema)}</` + 'script>' : '');
 </script>
@@ -36,7 +42,8 @@
 	<meta property="og:image" content={image} />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="밤의 책상 위 CRT 모니터에 {site.name} 접속 화면이 켜져 있다" />
+	<meta property="og:image:alt" content={alt} />
+	<meta property="og:image:type" content="image/png" />
 	<meta property="og:locale" content="ko_KR" />
 	{#if article}
 		<meta property="article:published_time" content={article.published} />
@@ -51,6 +58,7 @@
 	<meta name="twitter:title" content={title} />
 	<meta name="twitter:description" content={description} />
 	<meta name="twitter:image" content={image} />
+	<meta name="twitter:image:alt" content={alt} />
 	<link rel="alternate" type="text/markdown" title="llms.txt" href="/llms.txt" />
 	<link rel="alternate" type="application/rss+xml" title="{site.name} 글방" href="/rss.xml" />
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
