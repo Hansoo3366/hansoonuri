@@ -2,7 +2,7 @@
   "site": {
     "name": "한수누리",
     "nameEn": "HANSOONURI",
-    "description": "90년대 PC통신 콘셉트의 3D 포트폴리오. 밤의 책상 위 CRT 모니터로 접속해 게시판에서 글을 고르면 사이버 공간의 글 패널로 날아간다.",
+    "description": "AX 엔지니어 김한수의 포트폴리오. LLM 기반 업무 도구와 웹사이트 운영 · 고도화 작업을 90년대 PC통신 콘셉트의 3D 화면에 담았다. CRT 모니터로 접속해 게시판에서 글을 고른다.",
     "dial": "01443",
     "connect": "CONNECT 14400/ARQ/V32bis",
     "welcome": "포트폴리오 통신에 접속하셨습니다.",
