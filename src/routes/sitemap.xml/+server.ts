@@ -6,7 +6,7 @@ export const prerender = false;
 
 export const GET = async () => {
 	const rows = await allRowsSafe();
-	return new Response(sitemapXml(rows.map((r) => `/board/${r.board}/${r.id}`)), {
+	return new Response(sitemapXml(rows.map((r) => ({ path: `/board/${r.board}/${r.id}`, lastmod: r.created }))), {
 		headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=0, s-maxage=3600' }
 	});
 };

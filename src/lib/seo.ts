@@ -19,10 +19,13 @@ export const sitePaths: string[] = ['/', '/bbs', '/board/article', '/board/music
 
 type Json = Record<string, unknown>;
 
-const personId = abs('/about') + '#person';
-const websiteId = abs('/') + '#website';
+export const personId = abs('/about') + '#person';
+export const websiteId = abs('/') + '#website';
 
-function person(): Json {
+/** 검색 결과 설명에 붙이는 직무(자기소개 첫 줄 '하는 일'의 첫 마디) */
+export const role = (profile.lines[0]?.[1] ?? '').split('.')[0].trim();
+
+export function person(): Json {
 	const sameAs = contact.links.map((l) => l.url).filter((u) => /^https?:\/\//.test(u));
 	return {
 		'@type': 'Person',
@@ -35,7 +38,7 @@ function person(): Json {
 	};
 }
 
-function website(): Json {
+export function website(): Json {
 	return {
 		'@type': 'WebSite',
 		'@id': websiteId,
@@ -100,13 +103,51 @@ export function schemaFor(kind: 'home' | 'bbs' | Doc): Json {
 	return { '@context': 'https://schema.org', '@graph': graph };
 }
 
+/** 글방 · 음악감상실 목록 화면: 사이트 · 사람 + 글 목록(CollectionPage) */
+export function boardListSchema(path: string, name: string, items: { title: string; path: string }[]): Json {
+	return {
+		'@context': 'https://schema.org',
+		'@graph': [
+			website(),
+			person(),
+			{
+				'@type': 'CollectionPage',
+				name,
+				url: abs(path),
+				isPartOf: { '@id': websiteId },
+				author: { '@id': personId },
+				mainEntity: {
+					'@type': 'ItemList',
+					itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.title, url: abs(it.path) }))
+				}
+			}
+		]
+	};
+}
+
+/** 글방 · 음악감상실 글 하나: 사이트 · 사람 그래프에 묶어 글쓴이를 자기소개(Person)와 같은 사람으로 잇는다 */
+export function boardPostSchema(post: Json): Json {
+	return { '@context': 'https://schema.org', '@graph': [website(), person(), { ...post, isPartOf: { '@id': websiteId } }] };
+}
+
 /** <script> 안에 넣어도 안전한 JSON 문자열 */
 export const jsonLd = (data: Json): string => JSON.stringify(data).replace(/</g, '\\u003c');
 
-/** extra: DB 게시판 글 주소(/board/article/3 …) */
-export function sitemapXml(extra: string[] = []): string {
+/** extra: DB 게시판 글 주소(/board/article/3 …)와 올린 시각. 게시판 목록은 가장 새 글 시각을 lastmod 로 */
+export function sitemapXml(extra: { path: string; lastmod?: string }[] = []): string {
+	const newest = (prefix: string) =>
+		extra
+			.flatMap((e) => (e.path.startsWith(prefix) && e.lastmod ? [e.lastmod] : []))
+			.sort()
+			.at(-1);
+	const entries = [
+		...sitePaths.map((p) => ({ path: p, lastmod: p.startsWith('/board/') ? newest(p + '/') : undefined })),
+		...extra
+	];
 	const urls = origin
-		? [...sitePaths, ...extra].map((p) => `\t<url><loc>${abs(p)}</loc></url>`).join('\n')
+		? entries
+				.map((e) => `\t<url><loc>${abs(e.path)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ''}</url>`)
+				.join('\n')
 		: '';
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }

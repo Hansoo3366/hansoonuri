@@ -121,6 +121,18 @@ export async function deletePost(board: BoardKey, id: number): Promise<boolean> 
 	return rows.length > 0;
 }
 
+/** RSS 용: 최근 글(본문 포함). 실패하면 빈 목록 */
+export async function recentPostsSafe(board: BoardKey, limit = 20): Promise<BbsPost[]> {
+	if (!dbConfigured()) return [];
+	try {
+		const s = await q();
+		const rows = (await s`SELECT * FROM bbs_posts WHERE board = ${board} ORDER BY no DESC LIMIT ${limit}`) as Raw[];
+		return rows.map((r) => ({ ...row(r), body: String(r.body) }));
+	} catch {
+		return [];
+	}
+}
+
 /** 음악감상실에 이 유튜브 영상을 올린 글이 있는지(포스터 프록시용, 실패하면 false) */
 export async function hasYoutube(id: string): Promise<boolean> {
 	if (!dbConfigured()) return false;

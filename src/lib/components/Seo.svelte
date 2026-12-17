@@ -52,6 +52,7 @@
 	<meta name="twitter:description" content={description} />
 	<meta name="twitter:image" content={image} />
 	<link rel="alternate" type="text/markdown" title="llms.txt" href="/llms.txt" />
+	<link rel="alternate" type="application/rss+xml" title="{site.name} 글방" href="/rss.xml" />
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 	{@html ld}
 </svelte:head>
