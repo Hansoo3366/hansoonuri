@@ -83,7 +83,8 @@
 
 <main class="term" inert={app.booted && app.mode !== 'screen'} aria-label="{site.name} 게시판">
 	<div class="term-in">
-		<h1>{site.name}<small>{site.nameEn}</small></h1>
+		<!-- 글 읽기 화면에서는 글 제목이 h1 이므로 사이트 이름은 제목 태그가 아니다 -->
+		<svelte:element this={page.data.read ? 'p' : 'h1'} class="logo">{site.name}<small>{site.nameEn}</small></svelte:element>
 		{#if fx.matrix}<MatrixRain />{/if}
 
 		<!-- 글쓰는 동안에는 다른 게시판으로 못 가게 잠근다(Esc 로 편집기를 닫으면 풀림) -->

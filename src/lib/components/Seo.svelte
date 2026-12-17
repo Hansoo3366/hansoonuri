@@ -7,12 +7,15 @@
 		title,
 		description,
 		type = 'website',
-		schema
+		schema,
+		article
 	}: {
 		title: string;
 		description: string;
 		type?: 'website' | 'article' | 'profile';
 		schema?: Record<string, unknown>;
+		/** og article:* (글 읽기 화면) */
+		article?: { published: string; author: string; section: string | null };
 	} = $props();
 	const canonical = $derived(origin ? abs(page.url.pathname) : '');
 	const image = abs('/og-image.png');
@@ -35,6 +38,11 @@
 	<meta property="og:image:height" content="630" />
 	<meta property="og:image:alt" content="밤의 책상 위 CRT 모니터에 {site.name} 접속 화면이 켜져 있다" />
 	<meta property="og:locale" content="ko_KR" />
+	{#if article}
+		<meta property="article:published_time" content={article.published} />
+		<meta property="article:author" content={article.author} />
+		{#if article.section}<meta property="article:section" content={article.section} />{/if}
+	{/if}
 	{#if canonical}
 		<link rel="canonical" href={canonical} />
 		<meta property="og:url" content={canonical} />
