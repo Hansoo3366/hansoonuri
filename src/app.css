@@ -1383,13 +1383,13 @@ html.nogl .loader {
 		animation: none;
 	}
 }
-.flat .sec h3 {
+.flat .sec h2 {
 	margin: 16px 0 6px;
 	font-weight: 400;
 	font-size: inherit;
 	color: var(--hi);
 }
-.flat .sec h3::before {
+.flat .sec h2::before {
 	content: '■ ';
 	color: var(--cyan);
 }
@@ -1427,7 +1427,7 @@ html.nogl .loader {
 	justify-content: space-between;
 	gap: 1ch;
 }
-.flat h2 {
+.flat h1 {
 	margin: 0 0 6px;
 	font: 400 26px/1.25 var(--display);
 	color: var(--hi);
@@ -1451,7 +1451,7 @@ html.nogl .loader {
 	margin: 0;
 	overflow-wrap: anywhere;
 }
-.flat h3 {
+.flat h2 {
 	margin: 18px 0 8px;
 	font-weight: 400;
 	font-size: 16px;

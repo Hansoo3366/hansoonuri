@@ -33,6 +33,9 @@
 	const about = docByKey('a')!;
 	const reading = $derived(where !== 'work' && !!page.params.id);
 	const admin = $derived(!!page.data.admin);
+	/** 글 한 편을 읽는 화면: 글방 글이거나, Reader 가 붙는 경로(작업실 글 · 연락처 · 도움말) */
+	const READER_ROUTES = new Set(['/work/[slug]', '/contact', '/help']);
+	const docPage = $derived(!!page.data.read || READER_ROUTES.has(page.route.id ?? ''));
 	const tabs = [
 		{ key: 'work', name: '작업실' },
 		{ key: 'article', name: '글방' },
@@ -83,8 +86,8 @@
 
 <main class="term" inert={app.booted && app.mode !== 'screen'} aria-label="{site.name} 게시판">
 	<div class="term-in">
-		<!-- 글 읽기 화면에서는 글 제목이 h1 이므로 사이트 이름은 제목 태그가 아니다 -->
-		<svelte:element this={page.data.read ? 'p' : 'h1'} class="logo">{site.name}<small>{site.nameEn}</small></svelte:element>
+		<!-- 글 읽기 화면(글방 · 작업실 글 · 연락처 · 도움말)에서는 글 제목이 h1 이므로 사이트 이름은 제목 태그가 아니다 -->
+		<svelte:element this={docPage ? 'p' : 'h1'} class="logo">{site.name}<small>{site.nameEn}</small></svelte:element>
 		{#if fx.matrix}<MatrixRain />{/if}
 
 		<!-- 글쓰는 동안에는 다른 게시판으로 못 가게 잠근다(Esc 로 편집기를 닫으면 풀림) -->

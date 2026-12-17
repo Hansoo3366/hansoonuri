@@ -27,7 +27,7 @@
 	<p class="where">
 		<span>[■] {doc.where}</span>{#if site.sample && doc.kind !== 'help' && doc.kind !== 'post'}<span>예시</span>{/if}
 	</p>
-	<h2 id="doc-title">{doc.title}</h2>
+	<h1 id="doc-title">{doc.title}</h1>
 	<p class="meta">{doc.meta}</p>
 	<dl>
 		{#each doc.lines as [k, v], i (i)}
@@ -38,7 +38,7 @@
 
 	{#each doc.sections ?? [] as sec (sec.title)}
 		<section class="sec">
-			<h3>{sec.title}</h3>
+			<h2>{sec.title}</h2>
 			{#if sec.text}<p>{sec.text}</p>{/if}
 			{#if sec.items?.length}
 				<ul>
@@ -77,7 +77,7 @@
 	{/each}
 
 	{#if doc.kind === 'help'}
-		<h3>만든 재료 (크레딧)</h3>
+		<h2>만든 재료 (크레딧)</h2>
 		<dl>
 			{#each credits as [k, v] (k)}
 				<dt>{k}</dt>
